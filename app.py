@@ -17,6 +17,28 @@ from exports.excel_export import export_to_excel
 
 st.set_page_config(page_title="PlasmidSketcher", page_icon="🧬", layout="wide")
 
+# Demo login (for academic presentation only; not secure authentication)
+if "logged_in" not in st.session_state:
+    st.session_state.logged_in = False
+
+if not st.session_state.logged_in:
+    st.title("🧬 PlasmidSketcher")
+    st.subheader("Login")
+    st.write("Enter any username and password to continue to the academic demo.")
+    with st.form("demo_login_form"):
+        login_username = st.text_input("Username")
+        login_password = st.text_input("Password", type="password")
+        login_submitted = st.form_submit_button("Login", type="primary")
+    if login_submitted:
+        if login_username.strip() and login_password:
+            st.session_state.logged_in = True
+            st.session_state.login_username = login_username.strip()
+            st.rerun()
+        else:
+            st.error("Please enter both a username and password.")
+    st.stop()
+
+
 st.markdown("""
 <style>
 .main {background: #f7f9fc;}
@@ -50,6 +72,11 @@ if "last_sequence" not in st.session_state:
 
 with st.sidebar:
     st.title("Navigation")
+    st.caption("Logged in as: " + st.session_state.get("login_username", "User"))
+    if st.button("Logout"):
+        st.session_state.logged_in = False
+        st.session_state.pop("login_username", None)
+        st.rerun()
     page = st.radio("Open section", [
         "Dashboard", "Sequence Analysis", "Restriction Analysis",
         "GC Window Analysis", "ORF Analysis", "Virtual Digest",
