@@ -17,27 +17,30 @@ from exports.excel_export import export_to_excel
 
 st.set_page_config(page_title="PlasmidSketcher", page_icon="🧬", layout="wide")
 
-# Demo login (for academic presentation only; not secure authentication)
+# Demo login (fixed credentials for academic presentation; not secure authentication)
+DEMO_USERNAME = "student"
+DEMO_PASSWORD = "Plasmid@2026"
+
 if "logged_in" not in st.session_state:
     st.session_state.logged_in = False
 
 if not st.session_state.logged_in:
     st.title("🧬 PlasmidSketcher")
     st.subheader("Login")
-    st.write("Enter any username and password to continue to the academic demo.")
     with st.form("demo_login_form"):
         login_username = st.text_input("Username")
         login_password = st.text_input("Password", type="password")
         login_submitted = st.form_submit_button("Login", type="primary")
     if login_submitted:
-        if login_username.strip() and login_password:
+        if login_username.strip() == DEMO_USERNAME and login_password == DEMO_PASSWORD:
             st.session_state.logged_in = True
             st.session_state.login_username = login_username.strip()
             st.rerun()
+        elif login_username.strip() != DEMO_USERNAME:
+            st.error("Incorrect username. Please enter the correct username.")
         else:
-            st.error("Please enter both a username and password.")
+            st.error("Incorrect password. Please type the correct password.")
     st.stop()
-
 
 st.markdown("""
 <style>
