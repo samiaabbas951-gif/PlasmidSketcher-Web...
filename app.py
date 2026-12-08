@@ -248,7 +248,8 @@ elif page == "Feature Annotation":
     st.subheader("Feature Annotation Manager")
     with st.form("add_feature_form", clear_on_submit=True):
         a,b,c = st.columns(3)
-        name = a.text_input("Feature name")
+        name_choice = a.selectbox("Feature name", ["GFP", "AmpR", "ori", "Promoter", "CDS", "Gene", "Terminator", "Primer binding site", "Restriction site", "Custom name"])
+        name = a.text_input("Custom feature name") if name_choice == "Custom name" else name_choice
         start = b.number_input("Start position", min_value=1, max_value=n, value=1)
         end = c.number_input("End position", min_value=1, max_value=n, value=min(n, max(1, min(10,n))))
         feature_options = ["Gene", "Promoter", "Origin of replication", "Antibiotic resistance marker",
@@ -261,6 +262,7 @@ elif page == "Feature Annotation":
                      "Terminator":"purple", "Other":"blue"}
         color = color_map[typ]
         strand = st.selectbox("Strand", ["forward","reverse"])
+        description = st.text_input("Feature description (optional)", placeholder="Example: Green fluorescent protein coding region")
         submitted = st.form_submit_button("Add feature")
     if submitted:
         if not name.strip():
@@ -271,7 +273,7 @@ elif page == "Feature Annotation":
             st.error("This feature overlaps an existing feature.")
         else:
             st.session_state.features.append({"name":name.strip(),"start":int(start),"end":int(end),
-                                               "feature_type":typ,"color":color,"strand":strand})
+                                               "feature_type":typ,"color":color,"strand":strand,"description":description.strip()})
             st.success(f"Feature {name.strip()} added.")
     if st.session_state.features:
         st.dataframe(st.session_state.features, use_container_width=True, hide_index=True)
