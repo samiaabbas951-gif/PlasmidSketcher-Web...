@@ -133,7 +133,7 @@ def stats(sequence):
 
 n, gc, at, mw = stats(seq)
 
-elif page == "Sequence Analysis":
+if page == "Sequence Analysis":
     st.subheader("Sequence Analysis")
     a,b,c,d = st.columns(4)
     a.metric("Length", f"{n:,} bp")
