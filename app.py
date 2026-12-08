@@ -288,56 +288,68 @@ elif page == "Feature Annotation":
 
 elif page == "Plasmid Visualization":
     st.subheader("Plasmid Visualization")
-    st.write("This map represents the input DNA as a circular plasmid. Feature regions are marked in different colours according to their selected feature type.")
-    if not st.session_state.features:
-        st.info("Add features in Feature Annotation to display coloured regions on the map.")
+    st.write("Annotated features are shown at their sequence positions. Select a feature marker on the map or use the details selector below.")
+    features = st.session_state.features
+    if not features:
+        st.info("No features are annotated yet. Open Feature Annotation, add GFP, AmpR, ori, Promoter or another feature, then return to this page.")
     else:
-        safe_features = st.session_state.features
-        colors = {"blue":"#2471A3","green":"#27AE60","red":"#C0392B","orange":"#E67E22","purple":"#8E44AD"}
         import math
-        cx = cy = 240
-        radius = 145
-        svg = [f'<svg viewBox="0 0 480 480" width="100%" role="img" aria-label="Circular plasmid map">',
-               f'<circle cx="{cx}" cy="{cy}" r="{radius}" fill="none" stroke="#9aa7b2" stroke-width="18"/>',
-               f'<text x="{cx}" y="{cy-8}" text-anchor="middle" font-size="21" fill="currentColor">Circular DNA</text>',
-               f'<text x="{cx}" y="{cy+20}" text-anchor="middle" font-size="16" fill="currentColor">{n:,} bp</text>',
-               f'<text x="{cx}" y="35" text-anchor="middle" font-size="13" fill="currentColor">START / 1 bp</text>',
-               f'<text x="{cx}" y="465" text-anchor="middle" font-size="13" fill="currentColor">END / {n:,} bp</text>']
-        for f in safe_features:
-            mid = ((f["start"] + f["end"]) / 2) / n
-            angle = math.radians(90 - mid * 360)
-            x1 = cx + radius * math.cos(angle)
-            y1 = cy - radius * math.sin(angle)
-            x2 = cx + (radius + 30) * math.cos(angle)
-            y2 = cy - (radius + 30) * math.sin(angle)
-            col = colors.get(f.get("color","blue"),"#2471A3")
-            svg.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{col}" stroke-width="7" stroke-linecap="round"/>')
-            svg.append(f'<circle cx="{x1:.1f}" cy="{y1:.1f}" r="5" fill="{col}"/>')
-        svg.append("</svg>")
-        st.markdown("".join(svg), unsafe_allow_html=True)
-        st.markdown("**Feature colour key**")
-        for typ, col in [("Gene","blue"),("Promoter","green"),("Origin of replication","orange"),
-                         ("Antibiotic resistance marker","red"),("Restriction site","purple"),
-                         ("Protein/DNA binding site","orange"),("Primer binding site","green"),
-                         ("Terminator","purple"),("Other","blue")]:
-            st.markdown(f"- <span style='color:{colors[col]}'>●</span> {typ}", unsafe_allow_html=True)
-        feature_names = [f["name"] for f in safe_features]
-        chosen_feature = st.selectbox("Click/select a feature name to view its description", feature_names)
-        selected_feature = next(f for f in safe_features if f["name"] == chosen_feature)
-        st.info(f"**{selected_feature['name']}** — {selected_feature['feature_type']} | Positions {selected_feature['start']}–{selected_feature['end']} bp | Length {selected_feature['end']-selected_feature['start']+1} bp. This is the annotated region selected by the user.")
-        st.caption("The start marker is position 1 and the end marker is the final base. Coloured markers show the approximate location of each annotated feature on the circular sequence.")
-    st.markdown("**Linear map**")
-    width=900; left=40; right=860; y=55
-    line=[f'<svg viewBox="0 0 {width} 130" width="100%" role="img" aria-label="Linear plasmid map">',
-          f'<line x1="{left}" y1="{y}" x2="{right}" y2="{y}" stroke="#9aa7b2" stroke-width="7"/>',
-          f'<text x="{left}" y="95" font-size="12" fill="currentColor">START: 1 bp</text>',
-          f'<text x="{right}" y="95" text-anchor="end" font-size="12" fill="currentColor">END: {n:,} bp</text>']
-    for f in st.session_state.features:
-        x1=left+(f["start"]-1)/n*(right-left); x2=left+f["end"]/n*(right-left)
-        col={"blue":"#2471A3","green":"#27AE60","red":"#C0392B","orange":"#E67E22","purple":"#8E44AD"}.get(f.get("color","blue"),"#2471A3")
-        line.append(f'<line x1="{x1:.1f}" y1="{y-12}" x2="{x2:.1f}" y2="{y-12}" stroke="{col}" stroke-width="9" stroke-linecap="round"/>')
-    line.append("</svg>")
-    st.markdown("".join(line), unsafe_allow_html=True)
+        import plotly.graph_objects as go
+        palette = {"blue":"#2471A3","green":"#27AE60","red":"#C0392B",
+                   "orange":"#E67E22","purple":"#8E44AD"}
+        names = [f["name"] for f in features]
+        st.markdown("#### Circular plasmid map")
+        circular = go.Figure()
+        circular.add_trace(go.Scatter(x=[0], y=[0], mode="text",
+                                      text=[f"{n:,} bp"], textfont=dict(size=18),
+                                      showlegend=False, hoverinfo="skip"))
+        for f in features:
+            midpoint = (f["start"] + f["end"]) / 2
+            angle = 2 * math.pi * midpoint / n
+            x = 10 * math.cos(angle)
+            y = 10 * math.sin(angle)
+            color = palette.get(f.get("color","blue"), "#2471A3")
+            circular.add_trace(go.Scatter(
+                x=[x], y=[y], mode="markers+text",
+                marker=dict(size=19, color=color, line=dict(color="white", width=1)),
+                text=[f["name"]], textposition="top center",
+                customdata=[[f["name"], f["feature_type"], f["start"], f["end"],
+                             f["end"]-f["start"]+1, f["strand"], f.get("description","")]],
+                hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Start: %{customdata[2]} bp<br>End: %{customdata[3]} bp<br>Length: %{customdata[4]} bp<br>Strand: %{customdata[5]}<extra>Feature</extra>",
+                showlegend=False
+            ))
+        circular.update_layout(height=520, xaxis=dict(visible=False, scaleanchor="y", range=[-15,15]),
+                               yaxis=dict(visible=False, range=[-15,15]),
+                               margin=dict(l=20,r=20,t=20,b=20))
+        st.plotly_chart(circular, use_container_width=True, on_select="rerun",
+                        selection_mode="points", key="circular_feature_plot")
+        st.markdown("#### Linear DNA map")
+        linear = go.Figure()
+        linear.add_shape(type="line", x0=1, x1=n, y0=0, y1=0,
+                         line=dict(color="#aab4bf", width=8))
+        for i, f in enumerate(features):
+            color = palette.get(f.get("color","blue"), "#2471A3")
+            y = (i % 5) * 0.22
+            linear.add_trace(go.Scatter(
+                x=[(f["start"]+f["end"])/2], y=[y], mode="markers+text",
+                marker=dict(size=17, color=color),
+                text=[f["name"]], textposition="top center",
+                customdata=[[f["name"], f["feature_type"], f["start"], f["end"],
+                             f["end"]-f["start"]+1, f["strand"], f.get("description","")]],
+                hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Start: %{customdata[2]} bp<br>End: %{customdata[3]} bp<br>Length: %{customdata[4]} bp<extra>Feature</extra>",
+                showlegend=False
+            ))
+            linear.add_shape(type="line", x0=f["start"], x1=f["end"], y0=y, y1=y,
+                             line=dict(color=color, width=12))
+        linear.update_layout(height=330, xaxis=dict(title="DNA position (bp)", range=[0,n+1]),
+                             yaxis=dict(visible=False), margin=dict(l=20,r=20,t=20,b=40))
+        st.plotly_chart(linear, use_container_width=True, on_select="rerun",
+                        selection_mode="points", key="linear_feature_plot")
+        st.markdown("#### Feature details")
+        chosen = st.selectbox("Select feature", names)
+        selected = next(f for f in features if f["name"] == chosen)
+        st.info(f"**{selected['name']}** | {selected['feature_type']} | Start: {selected['start']} bp | End: {selected['end']} bp | Length: {selected['end']-selected['start']+1} bp | Strand: {selected['strand']}\n\n{selected.get('description','No description provided.')}")
+        st.caption("Map markers are placed at the midpoint of each annotated region. Hover over a marker for its coordinates; use the feature selector for the full description.")
 
 elif page == "Project & Export":
     st.subheader("Save Project & Export Reports")
