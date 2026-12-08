@@ -149,7 +149,6 @@ if page == "Sequence Analysis":
 elif page == "Restriction Analysis":
     st.subheader("Restriction Enzyme Analysis")
     st.write("A restriction enzyme recognizes a specific short DNA sequence (recognition site). The software searches the input DNA for exact matches and reports their positions.")
-    st.caption("Select enzymes using the checkboxes. This avoids the Enter-key multi-select behaviour.")
     with st.expander("Choose restriction enzymes", expanded=True):
         selected = []
         enzyme_names = list(ENZYMES.keys())
