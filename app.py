@@ -209,19 +209,40 @@ elif page == "ORF Analysis":
 
 elif page == "Virtual Digest":
     st.subheader("Virtual Restriction Digest")
-    st.write("Virtual digest predicts the DNA fragment sizes produced when restriction enzymes cut a circular plasmid.")
-    st.write("**Calculation basis:** the software finds recognition sites for the 20 listed enzymes, combines their cut positions, removes duplicate positions, sorts the positions and calculates the distances between consecutive cuts, including the wrap-around fragment on circular DNA.")
-    st.caption("This is a computational prediction. It assumes the input DNA is circular and uses the recognition-site positions detected by the restriction analysis module.")
+    st.write("This tool predicts DNA fragment sizes for a circular plasmid using the recognition sites found in the sequence.")
     enzyme_results = analyze_restriction(seq)
     digest = digest_with_enzymes(seq, enzyme_results)
+    site_rows = []
+    for result in enzyme_results:
+        for pos in result["positions"]:
+            site_rows.append({
+                "Enzyme": result["enzyme"],
+                "Recognition sequence": result["recognition_site"],
+                "Site start position (1-based bp)": pos,
+                "Matched sequence": seq[pos-1:pos-1+len(result["recognition_site"])]
+            })
+    st.markdown("#### Recognition sites found in your sequence")
+    if site_rows:
+        st.dataframe(site_rows, use_container_width=True, hide_index=True)
+    else:
+        st.info("No recognition sites were found for the 20 listed enzymes.")
+    st.caption("The position is the first base of the matching recognition sequence. The current enzyme data does not store the exact cleavage offset, so this table does not claim an exact chemical cut coordinate.")
     a,b = st.columns(2)
-    a.metric("Unique cut positions", digest["number_of_cuts"])
-    b.metric("DNA fragments", len(digest["fragments"]))
-    st.write("**Cut positions (1-based):**", digest["cut_positions"] or "No cuts found")
-    st.dataframe(digest["fragments"], use_container_width=True, hide_index=True)
-    st.markdown("**Predicted fragment-size graph**")
+    a.metric("Unique recognition-site start positions", digest["number_of_cuts"])
+    b.metric("Predicted DNA fragments", len(digest["fragments"]))
+    st.markdown("#### Predicted fragment intervals")
+    fragment_rows = []
+    for r in digest["fragments"]:
+        fragment_rows.append({
+            "Fragment": r["fragment"],
+            "Start reference position": r["start_cut"] if r["start_cut"] is not None else "Whole plasmid",
+            "Next reference position": r["end_cut"] if r["end_cut"] is not None else "Whole plasmid",
+            "Predicted size (bp)": r["size_bp"]
+        })
+    st.dataframe(fragment_rows, use_container_width=True, hide_index=True)
+    st.caption("For circular DNA, the final interval wraps from the last listed reference position back to the first. Sizes are calculated from the sorted unique recognition-site start positions.")
+    st.markdown("#### Fragment-size graph")
     st.bar_chart({f"Fragment {r['fragment']}": r["size_bp"] for r in digest["fragments"]})
-    st.caption("Each bar represents one predicted DNA fragment; bar height is fragment size in base pairs.")
 
 elif page == "Feature Annotation":
     st.subheader("Feature Annotation Manager")
