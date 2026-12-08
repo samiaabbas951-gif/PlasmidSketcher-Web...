@@ -161,10 +161,15 @@ elif page == "Restriction Analysis":
         st.info("Select at least one enzyme to run the analysis.")
     else:
         results = analyze_restriction(seq, selected)
-        st.dataframe([{"Enzyme":r["enzyme"],"Recognition site":r["recognition_site"],
-                       "Positions (1-based)":", ".join(map(str,r["positions"])) or "None",
-                       "Cuts":r["cuts"],"Classification":r["type"]} for r in results],
-                     use_container_width=True, hide_index=True)
+        st.dataframe([{
+            "Enzyme":r["enzyme"],
+            "Recognition site":r["recognition_site"],
+            "Site starts at (bp)":", ".join(map(str,r["positions"])) or "None",
+            "Cleavage boundary (after bp)":", ".join(map(str,r.get("cut_positions", []))) or "None",
+            "Cut offset from site start (bp)":r.get("cut_offset"),
+            "Recognition sites found":r["cuts"],
+            "Classification":r["type"]
+        } for r in results], use_container_width=True, hide_index=True)
         st.metric("Enzymes analyzed", len(results))
         st.markdown("**Restriction-site count graph**")
         import plotly.express as px
@@ -258,6 +263,9 @@ elif page == "Virtual Digest":
                 "Enzyme": result["enzyme"],
                 "Recognition sequence": result["recognition_site"],
                 "Site start position (1-based bp)": pos,
+                "Cleavage boundary (after bp)": (
+                    (pos + result.get("cut_offset", 1) - 2) % len(seq)
+                ) + 1,
                 "Matched sequence": seq[pos-1:pos-1+len(result["recognition_site"])]
             })
     st.markdown("#### Recognition sites found in your sequence")
@@ -265,9 +273,9 @@ elif page == "Virtual Digest":
         st.dataframe(site_rows, use_container_width=True, hide_index=True)
     else:
         st.info("No recognition sites were found for the 20 listed enzymes.")
-    st.caption("The position is the first base of the matching recognition sequence. The current enzyme data does not store the exact cleavage offset, so this table does not claim an exact chemical cut coordinate.")
+    st.caption("Site start is the first base of the recognition sequence. Cleavage boundary is calculated using the stored enzyme-specific cut offset and is reported as the base position immediately before the cut.")
     a,b = st.columns(2)
-    a.metric("Unique recognition-site start positions", digest["number_of_cuts"])
+    a.metric("Unique cleavage boundaries", digest["number_of_cuts"])
     b.metric("Predicted DNA fragments", len(digest["fragments"]))
     st.markdown("#### Predicted fragment intervals")
     fragment_rows = []
@@ -279,7 +287,7 @@ elif page == "Virtual Digest":
             "Predicted size (bp)": r["size_bp"]
         })
     st.dataframe(fragment_rows, use_container_width=True, hide_index=True)
-    st.caption("For circular DNA, the final interval wraps from the last listed reference position back to the first. Sizes are calculated from the sorted unique recognition-site start positions.")
+    st.caption("Fragment sizes are calculated from the sorted unique enzyme cleavage boundaries. The final fragment wraps around the circular plasmid from the last boundary to the first.")
     st.markdown("#### Fragment-size graph")
     import plotly.express as px
     digest_rows = [{"Fragment":f"Fragment {r['fragment']}",
