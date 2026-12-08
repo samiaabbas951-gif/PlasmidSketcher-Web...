@@ -40,6 +40,15 @@ ENZYMES = {
     "AluI": "AGCT",
 }
 
+# Cleavage offsets measured from the first base of each recognition site.
+CUT_OFFSETS = {
+    "EcoRI": 1, "BamHI": 1, "HindIII": 1, "NotI": 2,
+    "PstI": 5, "XhoI": 1, "SalI": 1, "SmaI": 3,
+    "KpnI": 5, "SacI": 5, "XbaI": 1, "SpeI": 1,
+    "NdeI": 2, "NcoI": 1, "BglII": 1, "ClaI": 2,
+    "EcoRV": 3, "HaeIII": 2, "MspI": 1, "AluI": 2,
+}
+
 
 # ============================================================
 # 2. CLEAN THE DNA SEQUENCE
@@ -211,11 +220,19 @@ def analyze_enzyme(sequence, enzyme_name):
     )
 
     number_of_cuts = len(positions)
+    cut_offset = CUT_OFFSETS[enzyme_name]
+    sequence_length = len(sequence)
+    cut_positions = sorted({
+        ((position + cut_offset - 2) % sequence_length) + 1
+        for position in positions
+    })
 
     return {
         "enzyme": enzyme_name,
         "recognition_site": recognition_site,
         "positions": positions,
+        "cut_offset": cut_offset,
+        "cut_positions": cut_positions,
         "cuts": number_of_cuts,
         "type": classify_cutter(number_of_cuts)
     }
