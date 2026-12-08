@@ -167,8 +167,25 @@ elif page == "Restriction Analysis":
                      use_container_width=True, hide_index=True)
         st.metric("Enzymes analyzed", len(results))
         st.markdown("**Restriction-site count graph**")
-        st.bar_chart({r["enzyme"]: r["cuts"] for r in results})
-        st.caption("The graph compares how many recognition sites were found for each selected enzyme.")
+        import plotly.express as px
+        graph_rows = sorted(
+            [{"Enzyme": r["enzyme"], "Recognition sites": r["cuts"]} for r in results],
+            key=lambda item: item["Recognition sites"], reverse=True
+        )
+        restriction_fig = px.bar(
+            graph_rows, x="Recognition sites", y="Enzyme", orientation="h",
+            text="Recognition sites", title="Recognition sites per selected enzyme"
+        )
+        restriction_fig.update_layout(
+            height=max(320, 42 * len(graph_rows)),
+            xaxis_title="Number of matching sites",
+            yaxis_title="Restriction enzyme",
+            yaxis={"categoryorder":"total ascending"},
+            margin=dict(l=25,r=25,t=55,b=35)
+        )
+        restriction_fig.update_traces(textposition="outside", cliponaxis=False)
+        st.plotly_chart(restriction_fig, use_container_width=True)
+        st.caption("Each bar shows the number of exact recognition-sequence matches found in the DNA.")
 
 elif page == "GC Window Analysis":
     st.subheader("GC Sliding-Window Analysis")
@@ -189,8 +206,22 @@ elif page == "GC Window Analysis":
             st.dataframe(rows, use_container_width=True, hide_index=True)
             if rows:
                 st.markdown("**GC percentage across DNA positions**")
-                st.line_chart({"GC %": {str(r["start"]): r["gc_percent"] for r in rows}})
-                st.caption("Each point represents the GC percentage in one window, plotted at its start position.")
+                import plotly.express as px
+                gc_fig = px.line(
+                    x=[r["start"] for r in rows],
+                    y=[r["gc_percent"] for r in rows],
+                    labels={"x":"Window start position (bp)", "y":"GC content (%)"},
+                    title="GC content along the DNA sequence"
+                )
+                gc_fig.update_traces(mode="lines+markers", marker=dict(size=5),
+                                     hovertemplate="Window starts at %{x} bp<br>GC: %{y:.2f}%<extra></extra>")
+                gc_fig.update_layout(
+                    height=430, xaxis=dict(type="linear", rangemode="tozero"),
+                    yaxis=dict(range=[0,100], ticksuffix="%"),
+                    margin=dict(l=25,r=25,t=55,b=50)
+                )
+                st.plotly_chart(gc_fig, use_container_width=True)
+                st.caption("The horizontal axis is the numeric DNA start position (bp), not text labels. Each point is the GC% of one window.")
         except ValueError as exc:
             st.error(str(exc))
 
@@ -202,8 +233,16 @@ elif page == "ORF Analysis":
     if orfs:
         st.dataframe(orfs, use_container_width=True, hide_index=True)
         st.markdown("**ORF length graph**")
-        st.bar_chart({f"ORF {i+1} ({o['strand']}{o['frame']})": o["length_bp"] for i,o in enumerate(orfs)})
-        st.caption("Bar height shows the length in base pairs of each detected ORF.")
+        import plotly.express as px
+        orf_rows = [{"ORF":f"ORF {i+1} ({o['strand']}{o['frame']})",
+                     "Length (bp)":o["length_bp"]} for i,o in enumerate(orfs)]
+        orf_fig = px.bar(orf_rows, x="ORF", y="Length (bp)", text="Length (bp)",
+                         title="Length of detected open reading frames")
+        orf_fig.update_layout(height=420, xaxis_title="Detected ORF",
+                              yaxis_title="Length (bp)", margin=dict(l=25,r=25,t=55,b=55))
+        orf_fig.update_traces(textposition="outside", cliponaxis=False)
+        st.plotly_chart(orf_fig, use_container_width=True)
+        st.caption("Each bar represents one detected ORF; the label identifies its strand and reading frame.")
     else:
         st.info("No ORFs found in this sequence.")
 
@@ -242,7 +281,15 @@ elif page == "Virtual Digest":
     st.dataframe(fragment_rows, use_container_width=True, hide_index=True)
     st.caption("For circular DNA, the final interval wraps from the last listed reference position back to the first. Sizes are calculated from the sorted unique recognition-site start positions.")
     st.markdown("#### Fragment-size graph")
-    st.bar_chart({f"Fragment {r['fragment']}": r["size_bp"] for r in digest["fragments"]})
+    import plotly.express as px
+    digest_rows = [{"Fragment":f"Fragment {r['fragment']}",
+                    "Size (bp)":r["size_bp"]} for r in digest["fragments"]]
+    digest_fig = px.bar(digest_rows, x="Fragment", y="Size (bp)", text="Size (bp)",
+                        title="Predicted DNA fragment sizes")
+    digest_fig.update_layout(height=420, xaxis_title="Predicted fragment",
+                             yaxis_title="Size (bp)", margin=dict(l=25,r=25,t=55,b=50))
+    digest_fig.update_traces(texttemplate="%{text} bp", textposition="outside", cliponaxis=False)
+    st.plotly_chart(digest_fig, use_container_width=True)
 
 elif page == "Feature Annotation":
     st.subheader("Feature Annotation Manager")
@@ -288,41 +335,68 @@ elif page == "Feature Annotation":
 
 elif page == "Plasmid Visualization":
     st.subheader("Plasmid Visualization")
-    st.write("Annotated features are shown at their sequence positions. Select a feature marker on the map or use the details selector below.")
+    st.write("The maps show the annotated DNA regions according to their start and end coordinates.")
     features = st.session_state.features
     if not features:
-        st.info("No features are annotated yet. Open Feature Annotation, add GFP, AmpR, ori, Promoter or another feature, then return to this page.")
+        st.info("No features are annotated yet. Add features in Feature Annotation first.")
     else:
         import math
         import plotly.graph_objects as go
-        palette = {"blue":"#2471A3","green":"#27AE60","red":"#C0392B",
-                   "orange":"#E67E22","purple":"#8E44AD"}
+        palette = {"blue":"#2471A3","green":"#239B56","red":"#C0392B",
+                   "orange":"#D68910","purple":"#7D3C98","teal":"#148F77"}
+        def feature_color(feature):
+            return palette.get(feature.get("color","blue"), "#2471A3")
         names = [f["name"] for f in features]
         st.markdown("#### Circular plasmid map")
+        st.caption("Each coloured arc represents the actual start-to-end span of an annotated feature around the circular DNA.")
         circular = go.Figure()
-        circular.add_trace(go.Scatter(x=[0], y=[0], mode="text",
-                                      text=[f"{n:,} bp"], textfont=dict(size=18),
-                                      showlegend=False, hoverinfo="skip"))
+        theta = [2 * math.pi * i / 360 for i in range(361)]
+        circular.add_trace(go.Scatter(
+            x=[10*math.cos(t) for t in theta], y=[10*math.sin(t) for t in theta],
+            mode="lines", line=dict(color="#c5cdd5", width=3),
+            hoverinfo="skip", showlegend=False
+        ))
         for f in features:
-            midpoint = (f["start"] + f["end"]) / 2
-            angle = 2 * math.pi * midpoint / n
-            x = 10 * math.cos(angle)
-            y = 10 * math.sin(angle)
-            color = palette.get(f.get("color","blue"), "#2471A3")
+            start_angle = 2 * math.pi * (f["start"] - 1) / n
+            end_angle = 2 * math.pi * f["end"] / n
+            arc_count = max(12, int((end_angle-start_angle) * 80))
+            arc_angles = [start_angle + (end_angle-start_angle)*j/arc_count
+                          for j in range(arc_count+1)]
+            radius = 10
+            custom = [[f["name"], f["feature_type"], f["start"], f["end"],
+                       f["end"]-f["start"]+1, f["strand"], f.get("description","")]] * len(arc_angles)
             circular.add_trace(go.Scatter(
-                x=[x], y=[y], mode="markers+text",
-                marker=dict(size=19, color=color, line=dict(color="white", width=1)),
-                text=[f["name"]], textposition="top center",
-                customdata=[[f["name"], f["feature_type"], f["start"], f["end"],
-                             f["end"]-f["start"]+1, f["strand"], f.get("description","")]],
-                hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Start: %{customdata[2]} bp<br>End: %{customdata[3]} bp<br>Length: %{customdata[4]} bp<br>Strand: %{customdata[5]}<extra>Feature</extra>",
+                x=[radius*math.cos(t) for t in arc_angles],
+                y=[radius*math.sin(t) for t in arc_angles],
+                mode="lines", line=dict(color=feature_color(f), width=15),
+                customdata=custom,
+                hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Start: %{customdata[2]} bp<br>End: %{customdata[3]} bp<br>Length: %{customdata[4]} bp<br>Strand: %{customdata[5]}<extra>Annotated feature</extra>",
                 showlegend=False
             ))
-        circular.update_layout(height=520, xaxis=dict(visible=False, scaleanchor="y", range=[-15,15]),
-                               yaxis=dict(visible=False, range=[-15,15]),
-                               margin=dict(l=20,r=20,t=20,b=20))
-        circular_event = st.plotly_chart(circular, use_container_width=True, on_select="rerun",
-                                           selection_mode="points", key="circular_feature_plot")
+            mid = (start_angle + end_angle) / 2
+            circular.add_trace(go.Scatter(
+                x=[11.35*math.cos(mid)], y=[11.35*math.sin(mid)],
+                mode="markers+text",
+                marker=dict(size=10, color=feature_color(f), line=dict(color="white",width=1)),
+                text=[f["name"]], textposition="middle center",
+                textfont=dict(size=11, color="#17202A"),
+                customdata=[custom[0]],
+                hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>%{customdata[2]}-%{customdata[3]} bp<extra>Select feature below for details</extra>",
+                showlegend=False
+            ))
+        circular.add_annotation(x=0,y=0,text=f"<b>{n:,} bp</b><br>Plasmid",
+                                showarrow=False, font=dict(size=17,color="#263746"))
+        circular.update_layout(
+            height=680, autosize=True, paper_bgcolor="white", plot_bgcolor="white",
+            xaxis=dict(visible=False, range=[-14,14], scaleanchor="y", scaleratio=1),
+            yaxis=dict(visible=False, range=[-14,14]),
+            margin=dict(l=30,r=30,t=25,b=25), showlegend=False
+        )
+        circular_event = st.plotly_chart(
+            circular, use_container_width=True, on_select="rerun",
+            selection_mode="points", key="circular_feature_plot",
+            config={"displayModeBar":True, "scrollZoom":True}
+        )
         clicked_feature_name = None
         try:
             selected_points = circular_event.selection.points
@@ -330,28 +404,41 @@ elif page == "Plasmid Visualization":
                 clicked_feature_name = selected_points[0].get("customdata", [None])[0]
         except (AttributeError, IndexError, TypeError):
             pass
+
         st.markdown("#### Linear DNA map")
+        st.caption("Each coloured block spans the feature's start and end positions on the DNA sequence.")
         linear = go.Figure()
         linear.add_shape(type="line", x0=1, x1=n, y0=0, y1=0,
-                         line=dict(color="#aab4bf", width=8))
+                         line=dict(color="#b7c1ca", width=5))
         for i, f in enumerate(features):
-            color = palette.get(f.get("color","blue"), "#2471A3")
-            y = (i % 5) * 0.22
+            y = 0.16 + (i % 4) * 0.20
+            color = feature_color(f)
+            linear.add_shape(
+                type="rect", x0=f["start"], x1=f["end"], y0=y-0.055, y1=y+0.055,
+                fillcolor=color, opacity=0.88, line=dict(color=color,width=1)
+            )
             linear.add_trace(go.Scatter(
-                x=[(f["start"]+f["end"])/2], y=[y], mode="markers+text",
-                marker=dict(size=17, color=color),
+                x=[(f["start"]+f["end"])/2], y=[y+0.09],
+                mode="markers+text", marker=dict(size=8,color=color),
                 text=[f["name"]], textposition="top center",
-                customdata=[[f["name"], f["feature_type"], f["start"], f["end"],
-                             f["end"]-f["start"]+1, f["strand"], f.get("description","")]],
-                hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Start: %{customdata[2]} bp<br>End: %{customdata[3]} bp<br>Length: %{customdata[4]} bp<extra>Feature</extra>",
+                textfont=dict(size=11,color="#17202A"),
+                customdata=[[f["name"],f["feature_type"],f["start"],f["end"],
+                             f["end"]-f["start"]+1,f["strand"],f.get("description","")]],
+                hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Start: %{customdata[2]} bp<br>End: %{customdata[3]} bp<br>Length: %{customdata[4]} bp<br>Strand: %{customdata[5]}<extra>Annotated feature</extra>",
                 showlegend=False
             ))
-            linear.add_shape(type="line", x0=f["start"], x1=f["end"], y0=y, y1=y,
-                             line=dict(color=color, width=12))
-        linear.update_layout(height=330, xaxis=dict(title="DNA position (bp)", range=[0,n+1]),
-                             yaxis=dict(visible=False), margin=dict(l=20,r=20,t=20,b=40))
-        linear_event = st.plotly_chart(linear, use_container_width=True, on_select="rerun",
-                                         selection_mode="points", key="linear_feature_plot")
+        linear.update_layout(
+            height=440, autosize=True, paper_bgcolor="white", plot_bgcolor="white",
+            xaxis=dict(title="DNA sequence position (bp)", range=[0,n+1], showgrid=True,
+                       zeroline=False, tickformat=",d"),
+            yaxis=dict(visible=False, range=[-0.12,1.05]),
+            margin=dict(l=30,r=30,t=25,b=55), showlegend=False
+        )
+        linear_event = st.plotly_chart(
+            linear, use_container_width=True, on_select="rerun",
+            selection_mode="points", key="linear_feature_plot",
+            config={"displayModeBar":True, "scrollZoom":True}
+        )
         try:
             selected_points = linear_event.selection.points
             if selected_points:
@@ -360,10 +447,12 @@ elif page == "Plasmid Visualization":
             pass
         st.markdown("#### Feature details")
         default_index = names.index(clicked_feature_name) if clicked_feature_name in names else 0
-        chosen = st.selectbox("Select feature", names, index=default_index)
+        chosen = st.selectbox("Choose a feature", names, index=default_index)
         selected = next(f for f in features if f["name"] == chosen)
         st.info(f"**{selected['name']}** | {selected['feature_type']} | Start: {selected['start']} bp | End: {selected['end']} bp | Length: {selected['end']-selected['start']+1} bp | Strand: {selected['strand']}\n\n{selected.get('description','No description provided.')}")
-        st.caption("Map markers are placed at the midpoint of each annotated region. Hover over a marker for its coordinates; use the feature selector for the full description.")
+        st.markdown("**Feature colour key**")
+        for f in features:
+            st.markdown(f"<span style='color:{feature_color(f)}'>●</span> **{html.escape(f['name'])}** — {html.escape(f['feature_type'])}", unsafe_allow_html=True)
 
 elif page == "Project & Export":
     st.subheader("Save Project & Export Reports")
