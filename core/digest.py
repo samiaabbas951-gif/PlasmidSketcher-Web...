@@ -176,8 +176,9 @@ def digest_with_enzymes(
 
     for result in restriction_results:
 
+        # Use actual top-strand cleavage boundaries, not recognition-site starts.
         all_cut_positions.extend(
-            result["positions"]
+            result.get("cut_positions", result["positions"])
         )
 
     # If two enzymes cut at exactly
