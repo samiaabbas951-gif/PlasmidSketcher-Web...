@@ -200,7 +200,7 @@ elif page == "GC Window Analysis":
     with c2:
         step = st.number_input("Movement step (bp)", min_value=1, max_value=n, value=1, step=1,
                                help="For example, 1 means move forward by one base for the next window.")
-    if st.button("Run GC window analysis", type="primary):
+    if st.button("Run GC window analysis", type="primary"):
         try:
             rows = sliding_window_gc(seq, int(window), int(step))
             st.metric("Windows analyzed", len(rows))
