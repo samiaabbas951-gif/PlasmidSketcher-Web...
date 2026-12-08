@@ -81,7 +81,7 @@ with st.sidebar:
         st.session_state.pop("login_username", None)
         st.rerun()
     page = st.radio("Open section", [
-        "Dashboard", "Sequence Analysis", "Restriction Analysis",
+        "Sequence Analysis", "Restriction Analysis",
         "GC Window Analysis", "ORF Analysis", "Virtual Digest",
         "Feature Annotation", "Plasmid Visualization", "Project & Export"
     ])
@@ -90,6 +90,7 @@ with st.sidebar:
     st.caption("Accepted bases: A, T, G, C, N")
 
 st.subheader("DNA sequence input")
+st.caption("FASTA / DNA sequence limit: maximum 20,000 base pairs (bp). This limit is checked when you validate the sequence.")
 uploaded = st.file_uploader("Upload FASTA file (optional)", type=["fasta", "fa", "txt"])
 default_seq = st.session_state.get("sequence_input", "")
 if uploaded is not None:
@@ -119,15 +120,7 @@ if validate_clicked:
 
 seq = st.session_state.get("last_sequence", "")
 if not seq:
-    st.info("Enter or upload a DNA sequence, then click **Validate & Use** to enable analysis.")
-    if page == "Dashboard":
-        st.markdown("### Platform modules")
-        cards = st.columns(3)
-        for c, name, desc in zip(cards, ["Sequence Analysis","Restriction & Digest","Annotation & Maps"],
-                                 ["Length, GC%, AT% and molecular weight","20 restriction enzymes, virtual digest and ORFs","Add features and view circular/linear maps"]):
-            with c:
-                st.markdown(f"**{name}**")
-                st.write(desc)
+    st.info("Enter or upload a DNA sequence above, then click **Validate & Use** to enable the analysis modules.")
     st.stop()
 
 def stats(sequence):
@@ -167,43 +160,76 @@ elif page == "Sequence Analysis":
     st.write("**Validated sequence**")
     st.code(seq[:1200] + ("..." if len(seq)>1200 else ""), language=None)
     st.caption("Only A, T, G, C and N are accepted. Maximum length is 20,000 bp.")
+    st.markdown("**Sequence composition**")
+    st.bar_chart({"Percentage": {"GC": gc, "AT": at}})
 
 elif page == "Restriction Analysis":
     st.subheader("Restriction Enzyme Analysis")
-    selected = st.multiselect("Select enzymes (leave empty to analyze all 20)", list(ENZYMES.keys()))
-    results = analyze_restriction(seq, selected if selected else None)
-    st.dataframe([{"Enzyme":r["enzyme"],"Recognition site":r["recognition_site"],
-                   "Positions (1-based)":", ".join(map(str,r["positions"])) or "None",
-                   "Cuts":r["cuts"],"Classification":r["type"]} for r in results],
-                 use_container_width=True, hide_index=True)
-    st.metric("Enzymes analyzed", len(results))
+    st.write("A restriction enzyme recognizes a specific short DNA sequence (recognition site). The software searches the input DNA for exact matches and reports their positions.")
+    st.caption("Select enzymes using the checkboxes. This avoids the Enter-key multi-select behaviour.")
+    with st.expander("Choose restriction enzymes", expanded=True):
+        selected = []
+        enzyme_names = list(ENZYMES.keys())
+        enzyme_cols = st.columns(4)
+        for i, enzyme_name in enumerate(enzyme_names):
+            with enzyme_cols[i % 4]:
+                if st.checkbox(enzyme_name, key="enzyme_" + enzyme_name):
+                    selected.append(enzyme_name)
+    if not selected:
+        st.info("Select at least one enzyme to run the analysis.")
+    else:
+        results = analyze_restriction(seq, selected)
+        st.dataframe([{"Enzyme":r["enzyme"],"Recognition site":r["recognition_site"],
+                       "Positions (1-based)":", ".join(map(str,r["positions"])) or "None",
+                       "Cuts":r["cuts"],"Classification":r["type"]} for r in results],
+                     use_container_width=True, hide_index=True)
+        st.metric("Enzymes analyzed", len(results))
+        st.markdown("**Restriction-site count graph**")
+        st.bar_chart({r["enzyme"]: r["cuts"] for r in results})
+        st.caption("The graph compares how many recognition sites were found for each selected enzyme.")
 
 elif page == "GC Window Analysis":
     st.subheader("GC Sliding-Window Analysis")
+    st.write("This tool moves a smaller section of DNA across the full sequence and calculates GC% in each section.")
+    st.info("Formula: GC% = ((number of G + number of C) / window length) × 100.")
+    st.caption("Window length = number of bases included in each calculation. Step size = number of bases the window moves forward each time.")
     c1,c2 = st.columns(2)
-    with c1: window = st.number_input("Window size (bp)", min_value=1, max_value=n, value=min(50,n), step=1)
-    with c2: step = st.number_input("Step size (bp)", min_value=1, max_value=max(1,n), value=1, step=1)
-    if st.button("Run GC window analysis", type="primary"):
+    with c1:
+        window = st.number_input("Window length (bp)", min_value=1, max_value=n, value=min(50,n), step=1,
+                                 help="For example, 50 means calculate GC% for each 50-base section.")
+    with c2:
+        step = st.number_input("Movement step (bp)", min_value=1, max_value=n, value=1, step=1,
+                               help="For example, 1 means move forward by one base for the next window.")
+    if st.button("Run GC window analysis", type="primary):
         try:
             rows = sliding_window_gc(seq, int(window), int(step))
             st.metric("Windows analyzed", len(rows))
             st.dataframe(rows, use_container_width=True, hide_index=True)
             if rows:
-                st.line_chart({"GC %":[r["gc_percent"] for r in rows]})
+                st.markdown("**GC percentage across DNA positions**")
+                st.line_chart({"GC %": {str(r["start"]): r["gc_percent"] for r in rows}})
+                st.caption("Each point represents the GC percentage in one window, plotted at its start position.")
         except ValueError as exc:
             st.error(str(exc))
 
 elif page == "ORF Analysis":
     st.subheader("Open Reading Frame (ORF) Analysis")
+    st.write("The software searches all six reading frames for a start codon (ATG) followed by an in-frame stop codon (TAA, TAG or TGA).")
     orfs = find_orfs(seq)
     st.metric("ORFs found", len(orfs))
     if orfs:
         st.dataframe(orfs, use_container_width=True, hide_index=True)
+        st.markdown("**ORF length graph**")
+        st.bar_chart({f"ORF {i+1} ({o['strand']}{o['frame']})": o["length_bp"] for i,o in enumerate(orfs)})
+        st.caption("Bar height shows the length in base pairs of each detected ORF.")
     else:
         st.info("No ORFs found in this sequence.")
 
 elif page == "Virtual Digest":
     st.subheader("Virtual Restriction Digest")
+    st.write("Virtual digest predicts the DNA fragment sizes produced when restriction enzymes cut a circular plasmid.")
+    st.write("**Calculation basis:** the software finds recognition sites for the 20 listed enzymes, combines their cut positions, removes duplicate positions, sorts the positions and calculates the distances between consecutive cuts, including the wrap-around fragment on circular DNA.")
+    st.caption("This is a computational prediction. It assumes the input DNA is circular and uses the recognition-site positions detected by the restriction analysis module.")
     enzyme_results = analyze_restriction(seq)
     digest = digest_with_enzymes(seq, enzyme_results)
     a,b = st.columns(2)
@@ -211,6 +237,9 @@ elif page == "Virtual Digest":
     b.metric("DNA fragments", len(digest["fragments"]))
     st.write("**Cut positions (1-based):**", digest["cut_positions"] or "No cuts found")
     st.dataframe(digest["fragments"], use_container_width=True, hide_index=True)
+    st.markdown("**Predicted fragment-size graph**")
+    st.bar_chart({f"Fragment {r['fragment']}": r["size_bp"] for r in digest["fragments"]})
+    st.caption("Each bar represents one predicted DNA fragment; bar height is fragment size in base pairs.")
 
 elif page == "Feature Annotation":
     st.subheader("Feature Annotation Manager")
@@ -219,8 +248,15 @@ elif page == "Feature Annotation":
         name = a.text_input("Feature name")
         start = b.number_input("Start position", min_value=1, max_value=n, value=1)
         end = c.number_input("End position", min_value=1, max_value=n, value=min(n, max(1, min(10,n))))
-        typ = st.selectbox("Feature type", ["Gene","Promoter","Origin","Marker","Other"])
-        color = st.selectbox("Color", ["blue","green","red","orange","purple"])
+        feature_options = ["Gene", "Promoter", "Origin of replication", "Antibiotic resistance marker",
+                           "Restriction site", "Protein/DNA binding site", "Primer binding site", "Terminator", "Other"]
+        typ = st.selectbox("Feature type (choose from list)", feature_options,
+                           help="Choose the biological feature you want to mark on the plasmid.")
+        color_map = {"Gene":"blue", "Promoter":"green", "Origin of replication":"orange",
+                     "Antibiotic resistance marker":"red", "Restriction site":"purple",
+                     "Protein/DNA binding site":"orange", "Primer binding site":"green",
+                     "Terminator":"purple", "Other":"blue"}
+        color = color_map[typ]
         strand = st.selectbox("Strand", ["forward","reverse"])
         submitted = st.form_submit_button("Add feature")
     if submitted:
@@ -247,37 +283,54 @@ elif page == "Feature Annotation":
 
 elif page == "Plasmid Visualization":
     st.subheader("Plasmid Visualization")
+    st.write("This map represents the input DNA as a circular plasmid. Feature regions are marked in different colours according to their selected feature type.")
     if not st.session_state.features:
-        st.info("Add features in the Feature Annotation section to display annotations on the maps.")
-    safe_features = st.session_state.features
-    colors = {"blue":"#2471A3","green":"#27AE60","red":"#C0392B","orange":"#E67E22","purple":"#8E44AD"}
-    # SVG circular map
-    cx=cy=220; radius=135
-    svg=[f'<svg viewBox="0 0 440 440" width="100%" role="img" aria-label="Circular plasmid map">',
-         f'<circle cx="{cx}" cy="{cy}" r="{radius}" fill="none" stroke="#2471A3" stroke-width="7"/>',
-         f'<text x="{cx}" y="{cy-8}" text-anchor="middle" font-size="20" fill="currentColor">Plasmid DNA</text>',
-         f'<text x="{cx}" y="{cy+18}" text-anchor="middle" font-size="15" fill="currentColor">{n} bp</text>']
-    import math
-    for i,f in enumerate(safe_features):
-        angle=math.radians(90-((f["start"]+f["end"])/2)/n*360)
-        x1=cx+radius*math.cos(angle); y1=cy-radius*math.sin(angle)
-        x2=cx+(radius+35)*math.cos(angle); y2=cy-(radius+35)*math.sin(angle)
-        col=colors.get(f.get("color","blue"),"#2471A3")
-        svg.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{col}" stroke-width="2"/>')
-        svg.append(f'<text x="{x2:.1f}" y="{y2:.1f}" font-size="11" text-anchor="middle" fill="{col}">{html.escape(f["name"])}</text>')
-    svg.append("</svg>")
-    st.markdown("**Circular map**")
-    st.markdown("".join(svg), unsafe_allow_html=True)
+        st.info("Add features in Feature Annotation to display coloured regions on the map.")
+    else:
+        safe_features = st.session_state.features
+        colors = {"blue":"#2471A3","green":"#27AE60","red":"#C0392B","orange":"#E67E22","purple":"#8E44AD"}
+        import math
+        cx = cy = 240
+        radius = 145
+        svg = [f'<svg viewBox="0 0 480 480" width="100%" role="img" aria-label="Circular plasmid map">',
+               f'<circle cx="{cx}" cy="{cy}" r="{radius}" fill="none" stroke="#9aa7b2" stroke-width="18"/>',
+               f'<text x="{cx}" y="{cy-8}" text-anchor="middle" font-size="21" fill="currentColor">Circular DNA</text>',
+               f'<text x="{cx}" y="{cy+20}" text-anchor="middle" font-size="16" fill="currentColor">{n:,} bp</text>',
+               f'<text x="{cx}" y="35" text-anchor="middle" font-size="13" fill="currentColor">START / 1 bp</text>',
+               f'<text x="{cx}" y="465" text-anchor="middle" font-size="13" fill="currentColor">END / {n:,} bp</text>']
+        for f in safe_features:
+            mid = ((f["start"] + f["end"]) / 2) / n
+            angle = math.radians(90 - mid * 360)
+            x1 = cx + radius * math.cos(angle)
+            y1 = cy - radius * math.sin(angle)
+            x2 = cx + (radius + 30) * math.cos(angle)
+            y2 = cy - (radius + 30) * math.sin(angle)
+            col = colors.get(f.get("color","blue"),"#2471A3")
+            svg.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{col}" stroke-width="7" stroke-linecap="round"/>')
+            svg.append(f'<circle cx="{x1:.1f}" cy="{y1:.1f}" r="5" fill="{col}"/>')
+        svg.append("</svg>")
+        st.markdown("".join(svg), unsafe_allow_html=True)
+        st.markdown("**Feature colour key**")
+        for typ, col in [("Gene","blue"),("Promoter","green"),("Origin of replication","orange"),
+                         ("Antibiotic resistance marker","red"),("Restriction site","purple"),
+                         ("Protein/DNA binding site","orange"),("Primer binding site","green"),
+                         ("Terminator","purple"),("Other","blue")]:
+            st.markdown(f"- <span style='color:{colors[col]}'>●</span> {typ}", unsafe_allow_html=True)
+        feature_names = [f["name"] for f in safe_features]
+        chosen_feature = st.selectbox("Click/select a feature name to view its description", feature_names)
+        selected_feature = next(f for f in safe_features if f["name"] == chosen_feature)
+        st.info(f"**{selected_feature['name']}** — {selected_feature['feature_type']} | Positions {selected_feature['start']}–{selected_feature['end']} bp | Length {selected_feature['end']-selected_feature['start']+1} bp. This is the annotated region selected by the user.")
+        st.caption("The start marker is position 1 and the end marker is the final base. Coloured markers show the approximate location of each annotated feature on the circular sequence.")
     st.markdown("**Linear map**")
-    width=900; left=40; right=860; y=55; line=[f'<svg viewBox="0 0 {width} 130" width="100%" role="img" aria-label="Linear plasmid map">',
-        f'<line x1="{left}" y1="{y}" x2="{right}" y2="{y}" stroke="#2471A3" stroke-width="5"/>',
-        f'<text x="{left}" y="90" font-size="12" fill="currentColor">1 bp</text>',
-        f'<text x="{right}" y="90" text-anchor="end" font-size="12" fill="currentColor">{n} bp</text>']
-    for f in safe_features:
+    width=900; left=40; right=860; y=55
+    line=[f'<svg viewBox="0 0 {width} 130" width="100%" role="img" aria-label="Linear plasmid map">',
+          f'<line x1="{left}" y1="{y}" x2="{right}" y2="{y}" stroke="#9aa7b2" stroke-width="7"/>',
+          f'<text x="{left}" y="95" font-size="12" fill="currentColor">START: 1 bp</text>',
+          f'<text x="{right}" y="95" text-anchor="end" font-size="12" fill="currentColor">END: {n:,} bp</text>']
+    for f in st.session_state.features:
         x1=left+(f["start"]-1)/n*(right-left); x2=left+f["end"]/n*(right-left)
-        col=colors.get(f.get("color","blue"),"#2471A3")
-        line.append(f'<line x1="{x1:.1f}" y1="{y-12}" x2="{x2:.1f}" y2="{y-12}" stroke="{col}" stroke-width="8"/>')
-        line.append(f'<text x="{(x1+x2)/2:.1f}" y="28" text-anchor="middle" font-size="12" fill="{col}">{html.escape(f["name"])}</text>')
+        col={"blue":"#2471A3","green":"#27AE60","red":"#C0392B","orange":"#E67E22","purple":"#8E44AD"}.get(f.get("color","blue"),"#2471A3")
+        line.append(f'<line x1="{x1:.1f}" y1="{y-12}" x2="{x2:.1f}" y2="{y-12}" stroke="{col}" stroke-width="9" stroke-linecap="round"/>')
     line.append("</svg>")
     st.markdown("".join(line), unsafe_allow_html=True)
 
