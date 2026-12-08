@@ -90,7 +90,7 @@ with st.sidebar:
     st.caption("Accepted bases: A, T, G, C, N")
 
 st.subheader("DNA sequence input")
-st.caption("FASTA / DNA sequence limit: maximum 20,000 base pairs (bp). This limit is checked when you validate the sequence.")
+st.caption("Maximum sequence length: 20,000 bp.")
 uploaded = st.file_uploader("Upload FASTA file (optional)", type=["fasta", "fa", "txt"])
 default_seq = st.session_state.get("sequence_input", "")
 if uploaded is not None:
