@@ -1,3 +1,4 @@
 streamlit>=1.40
 openpyxl
 reportlab
+plotly>=5.18
