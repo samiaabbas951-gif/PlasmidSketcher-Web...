@@ -133,23 +133,6 @@ def stats(sequence):
 
 n, gc, at, mw = stats(seq)
 
-if page == "Dashboard":
-    st.subheader("Analysis dashboard")
-    m1,m2,m3,m4 = st.columns(4)
-    m1.metric("Sequence length", f"{n:,} bp")
-    m2.metric("GC content", f"{gc:.2f}%")
-    m3.metric("AT content", f"{at:.2f}%")
-    m4.metric("Molecular weight", f"{mw:,.2f} Da")
-    st.markdown("### Available analysis tools")
-    c1,c2,c3 = st.columns(3)
-    c1.info("**Sequence Analysis**\n\nDNA validation and sequence statistics.")
-    c2.info("**Restriction Analysis**\n\nSearches 20 restriction enzyme recognition sites.")
-    c3.info("**GC Window Analysis**\n\nCompares GC percentage across sequence windows.")
-    c1,c2,c3 = st.columns(3)
-    c1.info("**ORF Analysis**\n\nFinds open reading frames in six frames.")
-    c2.info("**Virtual Digest**\n\nEstimates circular DNA fragment sizes.")
-    c3.info("**Feature & Visualization**\n\nAnnotate regions and view plasmid maps.")
-
 elif page == "Sequence Analysis":
     st.subheader("Sequence Analysis")
     a,b,c,d = st.columns(4)
