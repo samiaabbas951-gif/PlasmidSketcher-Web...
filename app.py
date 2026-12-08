@@ -321,8 +321,15 @@ elif page == "Plasmid Visualization":
         circular.update_layout(height=520, xaxis=dict(visible=False, scaleanchor="y", range=[-15,15]),
                                yaxis=dict(visible=False, range=[-15,15]),
                                margin=dict(l=20,r=20,t=20,b=20))
-        st.plotly_chart(circular, use_container_width=True, on_select="rerun",
-                        selection_mode="points", key="circular_feature_plot")
+        circular_event = st.plotly_chart(circular, use_container_width=True, on_select="rerun",
+                                           selection_mode="points", key="circular_feature_plot")
+        clicked_feature_name = None
+        try:
+            selected_points = circular_event.selection.points
+            if selected_points:
+                clicked_feature_name = selected_points[0].get("customdata", [None])[0]
+        except (AttributeError, IndexError, TypeError):
+            pass
         st.markdown("#### Linear DNA map")
         linear = go.Figure()
         linear.add_shape(type="line", x0=1, x1=n, y0=0, y1=0,
@@ -343,10 +350,17 @@ elif page == "Plasmid Visualization":
                              line=dict(color=color, width=12))
         linear.update_layout(height=330, xaxis=dict(title="DNA position (bp)", range=[0,n+1]),
                              yaxis=dict(visible=False), margin=dict(l=20,r=20,t=20,b=40))
-        st.plotly_chart(linear, use_container_width=True, on_select="rerun",
-                        selection_mode="points", key="linear_feature_plot")
+        linear_event = st.plotly_chart(linear, use_container_width=True, on_select="rerun",
+                                         selection_mode="points", key="linear_feature_plot")
+        try:
+            selected_points = linear_event.selection.points
+            if selected_points:
+                clicked_feature_name = selected_points[0].get("customdata", [None])[0]
+        except (AttributeError, IndexError, TypeError):
+            pass
         st.markdown("#### Feature details")
-        chosen = st.selectbox("Select feature", names)
+        default_index = names.index(clicked_feature_name) if clicked_feature_name in names else 0
+        chosen = st.selectbox("Select feature", names, index=default_index)
         selected = next(f for f in features if f["name"] == chosen)
         st.info(f"**{selected['name']}** | {selected['feature_type']} | Start: {selected['start']} bp | End: {selected['end']} bp | Length: {selected['end']-selected['start']+1} bp | Strand: {selected['strand']}\n\n{selected.get('description','No description provided.')}")
         st.caption("Map markers are placed at the midpoint of each annotated region. Hover over a marker for its coordinates; use the feature selector for the full description.")
