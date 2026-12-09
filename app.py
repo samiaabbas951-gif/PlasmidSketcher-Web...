@@ -61,7 +61,7 @@ def clean_dna(raw):
     seq = "".join(raw.split()).upper()
     if not seq:
         raise ValueError("Please enter a DNA sequence.")
-    invalid = sorted(set(seq) - set("ATGCN"))
+    invalid = sorted(set(seq) - set("ATGC"))
     if invalid:
         raise ValueError("Invalid character(s): " + ", ".join(invalid))
     if len(seq) > 20000:
@@ -76,10 +76,6 @@ if "last_sequence" not in st.session_state:
 with st.sidebar:
     st.title("Navigation")
     st.caption("Logged in as: " + st.session_state.get("login_username", "User"))
-    if st.button("Logout"):
-        st.session_state.logged_in = False
-        st.session_state.pop("login_username", None)
-        st.rerun()
     page = st.radio("Open section", [
         "Sequence Analysis", "Restriction Analysis",
         "GC Window Analysis", "ORF Analysis", "Virtual Digest",
@@ -87,7 +83,7 @@ with st.sidebar:
     ])
     st.divider()
     st.caption("Maximum sequence length: 20,000 bp")
-    st.caption("Accepted bases: A, T, G, C, N")
+    
 
 st.subheader("DNA sequence input")
 st.caption("Maximum sequence length: 20,000 bp.")
@@ -142,7 +138,7 @@ if page == "Sequence Analysis":
     d.metric("Molecular weight", f"{mw:,.2f} Da")
     st.write("**Validated sequence**")
     st.code(seq[:1200] + ("..." if len(seq)>1200 else ""), language=None)
-    st.caption("Only A, T, G, C and N are accepted. Maximum length is 20,000 bp.")
+    st.caption("Only A, T, G and C are accepted. Maximum length is 20,000 bp.")
     st.markdown("**Sequence composition**")
     st.bar_chart({"Percentage": {"GC": gc, "AT": at}})
 
@@ -355,6 +351,20 @@ elif page == "Plasmid Visualization":
         def feature_color(feature):
             return palette.get(feature.get("color","blue"), "#2471A3")
         names = [f["name"] for f in features]
+        st.markdown("#### Feature positions across the complete DNA sequence")
+        overview_rows = [{
+            "Feature": f["name"],
+            "Type": f["feature_type"],
+            "Start (bp)": f["start"],
+            "End (bp)": f["end"],
+            "Length (bp)": f["end"] - f["start"] + 1,
+            "Start (% of sequence)": round((f["start"] - 1) * 100 / n, 2),
+            "End (% of sequence)": round(f["end"] * 100 / n, 2),
+            "Strand": f["strand"]
+        } for f in sorted(features, key=lambda item: item["start"])]
+        st.dataframe(overview_rows, use_container_width=True, hide_index=True)
+        st.caption(f"Both maps use the complete DNA sequence as their reference: positions 1 to {n:,} bp. Each feature is shown at its actual coordinates, not as a separate cropped sequence.")
+
         st.markdown("#### Circular plasmid map")
         st.caption("Each coloured arc represents the actual start-to-end span of an annotated feature around the circular DNA.")
         circular = go.Figure()
@@ -510,4 +520,4 @@ elif page == "Project & Export":
         st.warning(f"Could not read saved projects: {exc}")
 
 st.divider()
-st.caption("PlasmidSketcher | Academic demonstration software | Local browser application")
+st.caption("PlasmidSketcher | Academic demonstration software | Browser-based application")
