@@ -170,5 +170,120 @@ def export_to_pdf(project, output_path=None):
         styles["Italic"]
     ))
 
+
+    # Visual summaries: compact vector charts and maps are embedded in the PDF.
+    from reportlab.graphics.shapes import Drawing, String, Line, Rect, Circle, Wedge
+
+    def add_bar_chart(title, labels, values, max_bars=18):
+        labels = list(labels)[:max_bars]
+        values = list(values)[:max_bars]
+        drawing = Drawing(500, 185)
+        drawing.add(String(8, 165, title, fontName="Helvetica-Bold", fontSize=10))
+        if not values:
+            drawing.add(String(8, 135, "No data available for this chart.", fontSize=8))
+            story.append(drawing)
+            return
+        peak = max(values) or 1
+        plot_x, plot_y, plot_w, plot_h = 38, 35, 445, 105
+        drawing.add(Line(plot_x, plot_y, plot_x, plot_y+plot_h, strokeColor=colors.grey))
+        drawing.add(Line(plot_x, plot_y, plot_x+plot_w, plot_y, strokeColor=colors.grey))
+        slot = plot_w / len(values)
+        for i, (label, value) in enumerate(zip(labels, values)):
+            bar_h = (float(value) / peak) * (plot_h-8)
+            x = plot_x + i*slot + slot*0.16
+            drawing.add(Rect(x, plot_y, max(2,slot*0.68), bar_h,
+                             fillColor=colors.HexColor("#2471A3"), strokeColor=None))
+            drawing.add(String(x, plot_y+bar_h+3, str(value), fontSize=6))
+            short = str(label)[:12]
+            drawing.add(String(x-2, 19, short, fontSize=5.5))
+        story.append(drawing)
+
+    def add_line_chart(title, labels, values, max_points=100):
+        pairs = list(zip(labels, values))[:max_points]
+        drawing = Drawing(500, 190)
+        drawing.add(String(8, 170, title, fontName="Helvetica-Bold", fontSize=10))
+        if not pairs:
+            drawing.add(String(8, 140, "No data available for this chart.", fontSize=8))
+            story.append(drawing)
+            return
+        vals = [float(v) for _, v in pairs]
+        lo, hi = min(vals), max(vals)
+        span = (hi-lo) or 1.0
+        x0, y0, w, h = 38, 35, 445, 115
+        drawing.add(Line(x0, y0, x0, y0+h, strokeColor=colors.grey))
+        drawing.add(Line(x0, y0, x0+w, y0, strokeColor=colors.grey))
+        coords = []
+        for i, value in enumerate(vals):
+            x = x0 if len(vals)==1 else x0 + i*w/(len(vals)-1)
+            y = y0 + 8 + (value-lo)/span*(h-16)
+            coords.append((x,y))
+        for a,b in zip(coords,coords[1:]):
+            drawing.add(Line(a[0],a[1],b[0],b[1],strokeColor=colors.HexColor("#239B56"),strokeWidth=1.5))
+        for x,y in coords:
+            drawing.add(Circle(x,y,2.2,fillColor=colors.HexColor("#239B56"),strokeColor=None))
+        drawing.add(String(4, y0+h/2, f"{lo:.1f}–{hi:.1f}%", fontSize=6))
+        drawing.add(String(x0, 18, str(pairs[0][0]), fontSize=6))
+        drawing.add(String(x0+w-30, 18, str(pairs[-1][0]), fontSize=6))
+        story.append(drawing)
+
+    # 1. Sequence composition chart
+    add_bar_chart("Sequence composition (%)",
+                  ["GC", "AT"], [stats.get("gc_percent", 0), stats.get("at_percent", 0)])
+
+    # 2. Restriction enzyme site-count chart
+    add_bar_chart("Restriction analysis - recognition site counts",
+                  [x.get("enzyme", "") for x in restriction],
+                  [x.get("cuts", 0) for x in restriction])
+
+    # 3. GC sliding-window profile
+    add_line_chart("GC percentage across sliding windows",
+                   [x.get("start", i+1) for i,x in enumerate(windows)],
+                   [x.get("gc_percent", 0) for x in windows])
+
+    # 4. ORF length chart
+    add_bar_chart("ORF lengths (bp)",
+                  [f"ORF {i+1}" for i in range(len(orfs))],
+                  [x.get("length_bp", 0) for x in orfs])
+
+    # 5. Virtual digest fragment-size chart
+    add_bar_chart("Predicted virtual digest fragment sizes (bp)",
+                  [f"F{x.get('fragment', i+1)}" for i,x in enumerate(digest.get("fragments", []))],
+                  [x.get("size_bp", 0) for x in digest.get("fragments", [])])
+
+    # 6-7. Feature maps: full-length linear and circular coordinate maps.
+    feature_items = sorted(project.get("features", []), key=lambda x: x.get("start", 0))
+    seq_len = max(1, len(sequence))
+    map_drawing = Drawing(500, max(150, 38*len(feature_items)+55))
+    map_drawing.add(String(8, map_drawing.height-18, "Full-length linear feature map (1 to sequence length)", fontName="Helvetica-Bold", fontSize=9))
+    track_x, track_w, track_y = 38, 440, map_drawing.height-55
+    map_drawing.add(Line(track_x, track_y, track_x+track_w, track_y, strokeColor=colors.HexColor("#AAB7B8"), strokeWidth=5))
+    for i, item in enumerate(feature_items):
+        x1 = track_x + (int(item.get("start",1))-1)/seq_len*track_w
+        x2 = track_x + int(item.get("end",1))/seq_len*track_w
+        y = track_y - 20 - i*32
+        colour = colors.HexColor("#2471A3") if i%2==0 else colors.HexColor("#239B56")
+        map_drawing.add(Line(x1, track_y, x2, track_y, strokeColor=colour, strokeWidth=8))
+        map_drawing.add(Line((x1+x2)/2, track_y, (x1+x2)/2, y+9, strokeColor=colour, strokeWidth=0.8))
+        map_drawing.add(String(42, y, f"{item.get('name','')}  {item.get('start','')}-{item.get('end','')} bp", fontSize=7))
+    story.append(map_drawing)
+
+    circular_drawing = Drawing(500, 260)
+    circular_drawing.add(String(8, 242, "Circular plasmid feature map (full sequence coordinates)", fontName="Helvetica-Bold", fontSize=9))
+    cx, cy, radius = 250, 125, 82
+    circular_drawing.add(Circle(cx, cy, radius, strokeColor=colors.HexColor("#C5CDD5"), strokeWidth=8, fillColor=None))
+    for i, item in enumerate(feature_items):
+        start_deg = (int(item.get("start",1))-1)*360/seq_len
+        end_deg = int(item.get("end",1))*360/seq_len
+        sweep = max(1, end_deg-start_deg)
+        colour = colors.HexColor("#2471A3") if i%2==0 else colors.HexColor("#239B56")
+        circular_drawing.add(Wedge(cx, cy, radius+1, start_deg, sweep,
+                                   fillColor=colour, strokeColor=colour))
+        mid = math.radians(start_deg+sweep/2)
+        lx, ly = cx+(radius+22)*math.cos(mid), cy+(radius+22)*math.sin(mid)
+        circular_drawing.add(Line(cx+radius*math.cos(mid), cy+radius*math.sin(mid), lx, ly, strokeColor=colour))
+        circular_drawing.add(String(lx-16, ly+3, f"{item.get('name','')} {item.get('start','')}-{item.get('end','')}", fontSize=6, fillColor=colour))
+    circular_drawing.add(String(cx-25, cy-3, f"{seq_len} bp", fontName="Helvetica-Bold", fontSize=10))
+    story.append(circular_drawing)
+
     document.build(story)
     return str(output_path)
