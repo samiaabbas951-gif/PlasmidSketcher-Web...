@@ -81,7 +81,7 @@ def validate_sequence(sequence):
 
     invalid = sorted(
         set(sequence)
-        - set("ATGCN")
+        - set("ATGC")
     )
 
     if invalid:
