@@ -333,6 +333,38 @@ elif page == "Feature Annotation":
             st.success(f"Feature {name.strip()} added.")
     if st.session_state.features:
         st.dataframe(st.session_state.features, use_container_width=True, hide_index=True)
+
+        st.markdown("#### Complete sequence feature map")
+        st.caption(f"This map shows every annotated feature at its actual position across the full DNA sequence (1 to {n:,} bp), not only a selected/cropped region.")
+        import plotly.graph_objects as go
+        feature_map = go.Figure()
+        feature_map.add_shape(type="line", x0=1, x1=n, y0=0, y1=0,
+                              line=dict(color="#AAB7B8", width=5))
+        palette = {"blue":"#2471A3","green":"#239B56","red":"#C0392B",
+                   "orange":"#D68910","purple":"#7D3C98","teal":"#148F77"}
+        for index, feature in enumerate(sorted(st.session_state.features, key=lambda item: item["start"])):
+            y = index
+            colour = palette.get(feature.get("color", "blue"), "#2471A3")
+            feature_map.add_trace(go.Scatter(
+                x=[feature["start"], feature["end"]], y=[y, y],
+                mode="lines+markers+text",
+                line=dict(color=colour, width=13),
+                marker=dict(size=8, color=colour),
+                text=[feature["name"], ""],
+                textposition="top center",
+                customdata=[[feature["feature_type"], feature["start"], feature["end"],
+                             feature["end"]-feature["start"]+1, feature["strand"]]] * 2,
+                hovertemplate="<b>%{text}</b><br>Type: %{customdata[0]}<br>Start: %{customdata[1]} bp<br>End: %{customdata[2]} bp<br>Length: %{customdata[3]} bp<br>Strand: %{customdata[4]}<extra>Full-sequence feature map</extra>",
+                showlegend=False
+            ))
+        feature_map.update_layout(
+            height=max(300, 105 * len(st.session_state.features)),
+            xaxis=dict(title="DNA sequence position (bp)", range=[0, n+1], showgrid=True),
+            yaxis=dict(visible=False, range=[-1, len(st.session_state.features)]),
+            margin=dict(l=25, r=25, t=30, b=55), plot_bgcolor="white"
+        )
+        st.plotly_chart(feature_map, use_container_width=True)
+
         names = [f["name"] for f in st.session_state.features]
         to_delete = st.selectbox("Select feature to delete", ["-- Select --"]+names)
         if st.button("Delete selected feature"):
