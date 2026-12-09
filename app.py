@@ -83,6 +83,11 @@ with st.sidebar:
     ])
     st.divider()
     st.caption("Maximum sequence length: 20,000 bp")
+    st.divider()
+    if st.button("Logout", use_container_width=True):
+        st.session_state.logged_in = False
+        st.session_state.pop("login_username", None)
+        st.rerun()
     
 
 st.subheader("DNA sequence input")
