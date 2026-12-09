@@ -500,6 +500,37 @@ elif page == "Plasmid Visualization":
                 clicked_feature_name = selected_points[0].get("customdata", [None])[0]
         except (AttributeError, IndexError, TypeError):
             pass
+        st.markdown("#### Expanded feature coordinate view")
+        st.caption("Zoomed coordinate axis for reading short features. Coordinates remain the original base-pair positions from the complete sequence.")
+        expanded = go.Figure()
+        ordered_for_detail = sorted(features, key=lambda item: item["start"])
+        for i, feature in enumerate(ordered_for_detail):
+            colour = feature_color(feature)
+            expanded.add_trace(go.Scatter(
+                x=[feature["start"], feature["end"]], y=[i, i],
+                mode="lines+markers+text",
+                line=dict(color=colour, width=20),
+                marker=dict(size=11, color=colour),
+                text=[feature["name"] + " (" + str(feature["start"]) + "–" + str(feature["end"]) + " bp)", ""],
+                textposition="top center",
+                customdata=[[feature["name"], feature["feature_type"], feature["start"],
+                             feature["end"], feature["end"]-feature["start"]+1, feature["strand"]]] * 2,
+                hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Actual coordinates: %{customdata[2]}–%{customdata[3]} bp<br>Length: %{customdata[4]} bp<br>Strand: %{customdata[5]}<extra>Expanded feature view</extra>",
+                showlegend=False
+            ))
+        detail_min = max(1, min(x["start"] for x in ordered_for_detail)-5)
+        detail_max = min(n, max(x["end"] for x in ordered_for_detail)+5)
+        if detail_min == detail_max:
+            detail_max = min(n, detail_min+1)
+        expanded.update_layout(
+            height=max(250, 100*len(ordered_for_detail)),
+            xaxis=dict(title="Original DNA base-pair coordinates (zoomed view)",
+                       range=[detail_min, detail_max], showgrid=True, zeroline=False),
+            yaxis=dict(visible=False, range=[-1, len(ordered_for_detail)]),
+            margin=dict(l=30,r=30,t=45,b=55), plot_bgcolor="white"
+        )
+        st.plotly_chart(expanded, use_container_width=True)
+
         st.markdown("#### Feature details")
         default_index = names.index(clicked_feature_name) if clicked_feature_name in names else 0
         chosen = st.selectbox("Choose a feature", names, index=default_index)
