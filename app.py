@@ -483,7 +483,21 @@ elif page == "Project & Export":
         except Exception as exc:
             st.error(f"Could not save project: {exc}")
     st.markdown("### Export current project")
-    project = {"id":"Current","name":project_name,"sequence":seq,"features":st.session_state.features}
+    # Build a complete, ordered report from all analysis modules.
+    report_restriction = analyze_restriction(seq)
+    report_gc_windows = sliding_window_gc(seq, min(50, n), min(10, max(1, n)))
+    report_orfs = find_orfs(seq)
+    report_digest = digest_with_enzymes(seq, report_restriction)
+    report_stats = {"length_bp": n, "gc_percent": round(gc, 2),
+                    "at_percent": round(at, 2), "molecular_weight_da": round(mw, 2)}
+    project = {
+        "id": "Current", "name": project_name, "sequence": seq,
+        "features": st.session_state.features, "stats": report_stats,
+        "restriction_results": report_restriction,
+        "gc_window_settings": {"window_size_bp": min(50, n), "step_bp": min(10, max(1, n))},
+        "gc_windows": report_gc_windows, "orfs": report_orfs,
+        "digest": report_digest
+    }
     with tempfile.TemporaryDirectory() as tmp:
         pdf_path = os.path.join(tmp,"PlasmidSketcher_Report.pdf")
         xlsx_path = os.path.join(tmp,"PlasmidSketcher_Report.xlsx")
