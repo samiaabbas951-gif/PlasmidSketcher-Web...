@@ -35,7 +35,7 @@ def validate_sequence(sequence):
             "DNA sequence is empty."
         )
 
-    allowed = set("ATGCN")
+    allowed = set("ATGC")
 
     invalid_characters = sorted(
         set(sequence) - allowed
