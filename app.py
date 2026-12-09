@@ -348,7 +348,7 @@ elif page == "Feature Annotation":
             feature_map.add_trace(go.Scatter(
                 x=[feature["start"], feature["end"]], y=[y, y],
                 mode="lines+markers+text",
-                line=dict(color=colour, width=13),
+                line=dict(color=colour, width=20),
                 marker=dict(size=8, color=colour),
                 text=[feature["name"], ""],
                 textposition="top center",
@@ -423,7 +423,7 @@ elif page == "Plasmid Visualization":
             circular.add_trace(go.Scatter(
                 x=[radius*math.cos(t) for t in arc_angles],
                 y=[radius*math.sin(t) for t in arc_angles],
-                mode="lines", line=dict(color=feature_color(f), width=15),
+                mode="lines", line=dict(color=feature_color(f), width=25),
                 customdata=custom,
                 hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Start: %{customdata[2]} bp<br>End: %{customdata[3]} bp<br>Length: %{customdata[4]} bp<br>Strand: %{customdata[5]}<extra>Annotated feature</extra>",
                 showlegend=False
@@ -432,9 +432,9 @@ elif page == "Plasmid Visualization":
             circular.add_trace(go.Scatter(
                 x=[11.35*math.cos(mid)], y=[11.35*math.sin(mid)],
                 mode="markers+text",
-                marker=dict(size=10, color=feature_color(f), line=dict(color="white",width=1)),
+                marker=dict(size=15, color=feature_color(f), line=dict(color="white",width=1)),
                 text=[f["name"]], textposition="middle center",
-                textfont=dict(size=11, color="#17202A"),
+                textfont=dict(size=14, color="#17202A"),
                 customdata=[custom[0]],
                 hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>%{customdata[2]}-%{customdata[3]} bp<extra>Select feature below for details</extra>",
                 showlegend=False
@@ -476,7 +476,7 @@ elif page == "Plasmid Visualization":
                 x=[(f["start"]+f["end"])/2], y=[y+0.09],
                 mode="markers+text", marker=dict(size=8,color=color),
                 text=[f["name"]], textposition="top center",
-                textfont=dict(size=11,color="#17202A"),
+                textfont=dict(size=13,color="#17202A"),
                 customdata=[[f["name"],f["feature_type"],f["start"],f["end"],
                              f["end"]-f["start"]+1,f["strand"],f.get("description","")]],
                 hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Start: %{customdata[2]} bp<br>End: %{customdata[3]} bp<br>Length: %{customdata[4]} bp<br>Strand: %{customdata[5]}<extra>Annotated feature</extra>",
