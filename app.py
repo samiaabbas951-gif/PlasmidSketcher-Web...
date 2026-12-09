@@ -403,7 +403,7 @@ elif page == "Plasmid Visualization":
         st.caption(f"Both maps use the complete DNA sequence as their reference: positions 1 to {n:,} bp. Each feature is shown at its actual coordinates, not as a separate cropped sequence.")
 
         st.markdown("#### Circular plasmid map")
-        st.caption("Each coloured arc represents the actual start-to-end span of an annotated feature around the circular DNA.")
+        st.caption(f"The grey ring is the complete {n:,} bp plasmid. Coloured arcs show features at their true proportional positions; the expanded coordinate view below makes short regions readable without changing their real locations.")
         circular = go.Figure()
         theta = [2 * math.pi * i / 360 for i in range(361)]
         circular.add_trace(go.Scatter(
