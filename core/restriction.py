@@ -77,15 +77,7 @@ def clean_sequence(sequence):
 
 def validate_sequence(sequence):
     """
-    Check that DNA contains only:
-
-    A
-    T
-    G
-    C
-    N
-
-    N means unknown nucleotide.
+    Check that DNA contains only A, T, G and C.
     """
 
     sequence = clean_sequence(sequence)
@@ -93,7 +85,7 @@ def validate_sequence(sequence):
     if not sequence:
         raise ValueError("DNA sequence is empty.")
 
-    allowed = set("ATGCN")
+    allowed = set("ATGC")
 
     invalid_characters = sorted(
         set(sequence) - allowed
