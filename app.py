@@ -11,6 +11,7 @@ from core.restriction import analyze_restriction, ENZYMES
 from core.gc_analysis import gc_percentage, sliding_window_gc
 from core.digest import digest_with_enzymes
 from core.orf import find_orfs
+from core.auto_annotation import detect_features
 from database.db_manager import save_project, list_projects, load_project
 from exports.pdf_export import export_to_pdf
 from exports.excel_export import export_to_excel
@@ -73,6 +74,18 @@ if "features" not in st.session_state:
 if "last_sequence" not in st.session_state:
     st.session_state.last_sequence = ""
 
+AUTO_FEATURE_PALETTE = [
+    "#2563EB", "#DC2626", "#16A34A", "#9333EA", "#EA580C",
+    "#0891B2", "#BE185D", "#4D7C0F", "#7C3AED", "#B45309",
+    "#0F766E", "#C026D3", "#475569", "#65A30D", "#0369A1"
+]
+
+def colour_detected_features(items):
+    for index, item in enumerate(items):
+        item["color"] = AUTO_FEATURE_PALETTE[index % len(AUTO_FEATURE_PALETTE)]
+    return items
+
+
 with st.sidebar:
     st.title("Navigation")
     st.caption("Logged in as: " + st.session_state.get("login_username", "User"))
@@ -112,10 +125,11 @@ if validate_clicked:
     try:
         seq = clean_dna(sequence_text)
         if seq != st.session_state.last_sequence:
-            st.session_state.features = []
+            st.session_state.features = colour_detected_features(detect_features(seq))
         st.session_state.sequence_input = seq
         st.session_state.last_sequence = seq
         st.success(f"Valid DNA sequence loaded successfully: {len(seq):,} bp")
+        st.info(f"Automatic annotation found {len(st.session_state.features)} candidate features. Review their evidence and coordinates in Feature Annotation.")
     except ValueError as exc:
         st.error(str(exc))
 
@@ -301,78 +315,84 @@ elif page == "Virtual Digest":
     st.plotly_chart(digest_fig, use_container_width=True)
 
 elif page == "Feature Annotation":
-    st.subheader("Feature Annotation Manager")
-    with st.form("add_feature_form", clear_on_submit=True):
-        a,b,c = st.columns(3)
-        name_choice = a.selectbox("Feature name", ["GFP", "AmpR", "ori", "Promoter", "CDS", "Gene", "Terminator", "Primer binding site", "Restriction site", "Custom name"])
-        name = a.text_input("Custom feature name") if name_choice == "Custom name" else name_choice
-        start = b.number_input("Start position", min_value=1, max_value=n, value=1)
-        end = c.number_input("End position", min_value=1, max_value=n, value=min(n, max(1, min(10,n))))
-        feature_options = ["Gene", "Promoter", "Origin of replication", "Antibiotic resistance marker",
-                           "Restriction site", "Protein/DNA binding site", "Primer binding site", "Terminator", "Other"]
-        typ = st.selectbox("Feature type (choose from list)", feature_options,
-                           help="Choose the biological feature you want to mark on the plasmid.")
-        color_map = {"Gene":"blue", "Promoter":"green", "Origin of replication":"orange",
-                     "Antibiotic resistance marker":"red", "Restriction site":"purple",
-                     "Protein/DNA binding site":"orange", "Primer binding site":"green",
-                     "Terminator":"purple", "Other":"blue"}
-        color = color_map[typ]
-        strand = st.selectbox("Strand", ["forward","reverse"])
-        description = st.text_input("Feature description (optional)", placeholder="Example: Green fluorescent protein coding region")
-        submitted = st.form_submit_button("Add feature")
-    if submitted:
-        if not name.strip():
-            st.error("Enter a feature name.")
-        elif int(start) >= int(end):
-            st.error("Start position must be smaller than end position.")
-        elif any(not (int(end)<f["start"] or int(start)>f["end"]) for f in st.session_state.features):
-            st.error("This feature overlaps an existing feature.")
-        else:
-            st.session_state.features.append({"name":name.strip(),"start":int(start),"end":int(end),
-                                               "feature_type":typ,"color":color,"strand":strand,"description":description.strip()})
-            st.success(f"Feature {name.strip()} added.")
-    if st.session_state.features:
-        st.dataframe(st.session_state.features, use_container_width=True, hide_index=True)
+    st.subheader("Automatic Feature Annotation")
+    st.write("PlasmidSketcher scans the complete DNA sequence and automatically adds candidate coding regions, exact restriction sites, and GC-rich windows. No manual start/end coordinates are required.")
+    st.caption("Important: ORFs are predicted coding-region candidates, not confirmed protein names. A sequence-only scan cannot reliably label a region as GFP, AmpR, or another named protein without matching it to a reference database.")
+    if st.button("Scan sequence and refresh all detected features", type="primary"):
+        st.session_state.features = colour_detected_features(detect_features(seq))
+        st.success(f"Scan complete: {len(st.session_state.features)} candidate features detected.")
+        st.rerun()
 
-        st.markdown("#### Complete sequence feature map")
-        st.caption(f"This map shows every annotated feature at its actual position across the full DNA sequence (1 to {n:,} bp), not only a selected/cropped region.")
+    features = st.session_state.features
+    if features:
+        st.markdown("#### Automatically detected feature table")
+        feature_rows = [{
+            "Feature": item["name"],
+            "Type": item["feature_type"],
+            "Start (bp)": item["start"],
+            "End (bp)": item["end"],
+            "Length (bp)": item["end"] - item["start"] + 1,
+            "Strand": item["strand"],
+            "Evidence": item.get("evidence", ""),
+            "Description": item.get("description", "")
+        } for item in sorted(features, key=lambda x: (x["start"], x["end"]))]
+        st.dataframe(feature_rows, use_container_width=True, hide_index=True)
+
+        st.markdown("#### Full-sequence feature map")
+        st.caption(f"All detected features are positioned against the entire DNA sequence, from 1 to {n:,} bp. Hover over a coloured mark to inspect its coordinates and evidence.")
         import plotly.graph_objects as go
-        feature_map = go.Figure()
-        feature_map.add_shape(type="line", x0=1, x1=n, y0=0, y1=0,
-                              line=dict(color="#AAB7B8", width=5))
-        palette = {"blue":"#2471A3","green":"#239B56","red":"#C0392B",
-                   "orange":"#D68910","purple":"#7D3C98","teal":"#148F77"}
-        for index, feature in enumerate(sorted(st.session_state.features, key=lambda item: item["start"])):
-            y = index
-            colour = palette.get(feature.get("color", "blue"), "#2471A3")
-            feature_map.add_trace(go.Scatter(
-                x=[feature["start"], feature["end"]], y=[y, y],
-                mode="lines+markers+text",
-                line=dict(color=colour, width=20),
-                marker=dict(size=8, color=colour),
-                text=[feature["name"], ""],
-                textposition="top center",
-                customdata=[[feature["feature_type"], feature["start"], feature["end"],
-                             feature["end"]-feature["start"]+1, feature["strand"]]] * 2,
-                hovertemplate="<b>%{text}</b><br>Type: %{customdata[0]}<br>Start: %{customdata[1]} bp<br>End: %{customdata[2]} bp<br>Length: %{customdata[3]} bp<br>Strand: %{customdata[4]}<extra>Full-sequence feature map</extra>",
+        overview = go.Figure()
+        overview.add_shape(type="line", x0=1, x1=n, y0=0, y1=0,
+                           line=dict(color="#AAB7B8", width=7))
+        ordered = sorted(features, key=lambda x: (x["start"], x["end"]))
+        for i, item in enumerate(ordered):
+            colour = item["color"]
+            meta = [item["name"], item["feature_type"], item["start"], item["end"],
+                    item["end"]-item["start"]+1, item["strand"], item.get("evidence","")]
+            overview.add_trace(go.Scatter(
+                x=[item["start"], item["end"]], y=[0, 0],
+                mode="lines+markers",
+                line=dict(color=colour, width=19),
+                marker=dict(size=10, color=colour),
+                customdata=[meta, meta],
+                hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Start: %{customdata[2]} bp<br>End: %{customdata[3]} bp<br>Length: %{customdata[4]} bp<br>Strand: %{customdata[5]}<br>Evidence: %{customdata[6]}<extra>Full DNA sequence</extra>",
                 showlegend=False
             ))
-        feature_map.update_layout(
-            height=max(300, 105 * len(st.session_state.features)),
-            xaxis=dict(title="DNA sequence position (bp)", range=[0, n+1], showgrid=True),
-            yaxis=dict(visible=False, range=[-1, len(st.session_state.features)]),
-            margin=dict(l=25, r=25, t=30, b=55), plot_bgcolor="white"
+            overview.add_annotation(
+                x=(item["start"]+item["end"])/2, y=0.18+(i%3)*0.11,
+                text=f"<b>{html.escape(item['name'])}</b><br>{item['start']}-{item['end']} bp",
+                showarrow=True, arrowhead=2, ax=0, ay=-35-(i%3)*8,
+                font=dict(size=9, color=colour), bgcolor="white",
+                bordercolor=colour, borderwidth=1
+            )
+        overview.update_layout(
+            height=360, xaxis=dict(title="Complete DNA sequence position (bp)", range=[0,n+1], showgrid=True),
+            yaxis=dict(visible=False, range=[-0.3,0.85]),
+            margin=dict(l=25,r=25,t=45,b=55), plot_bgcolor="white"
         )
-        st.plotly_chart(feature_map, use_container_width=True)
+        st.plotly_chart(overview, use_container_width=True)
 
-        names = [f["name"] for f in st.session_state.features]
-        to_delete = st.selectbox("Select feature to delete", ["-- Select --"]+names)
-        if st.button("Delete selected feature"):
-            if to_delete != "-- Select --":
-                st.session_state.features = [f for f in st.session_state.features if f["name"] != to_delete]
-                st.rerun()
+        st.markdown("#### Feature colour legend")
+        for item in ordered:
+            st.markdown(
+                f"<span style='color:{item['color']}'>●</span> **{html.escape(item['name'])}** — "
+                f"{html.escape(item['feature_type'])} ({item['start']}-{item['end']} bp)",
+                unsafe_allow_html=True
+            )
+
+        feature_names = [f"{item['name']} [{item['start']}-{item['end']} bp]" for item in ordered]
+        selected_label = st.selectbox("Inspect detected feature", feature_names)
+        selected_index = feature_names.index(selected_label)
+        selected = ordered[selected_index]
+        st.info(
+            f"{selected['name']} | {selected['feature_type']} | "
+            f"Start: {selected['start']} bp | End: {selected['end']} bp | "
+            f"Length: {selected['end']-selected['start']+1} bp | "
+            f"Strand: {selected['strand']} | Evidence: {selected.get('evidence','')}\n\n"
+            f"{selected.get('description','')}"
+        )
     else:
-        st.info("No features added yet. Add a feature using positions within the DNA length.")
+        st.warning("No candidate features were detected by the current built-in methods. The sequence is still available for the other analysis modules.")
 
 elif page == "Plasmid Visualization":
     st.subheader("Plasmid Visualization")
@@ -386,7 +406,7 @@ elif page == "Plasmid Visualization":
         palette = {"blue":"#2471A3","green":"#239B56","red":"#C0392B",
                    "orange":"#D68910","purple":"#7D3C98","teal":"#148F77"}
         def feature_color(feature):
-            return palette.get(feature.get("color","blue"), "#2471A3")
+            return feature.get("color") if str(feature.get("color","")).startswith("#") else palette.get(feature.get("color","blue"), "#2471A3")
         names = [f["name"] for f in features]
         st.markdown("#### Feature positions across the complete DNA sequence")
         overview_rows = [{
