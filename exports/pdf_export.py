@@ -31,6 +31,15 @@ def _table(rows, widths=None):
     return table
 
 
+def _page_number(canvas, doc):
+    canvas.saveState()
+    canvas.setFont("Helvetica", 8)
+    canvas.setFillColor(colors.HexColor("#64748B"))
+    canvas.drawString(16 * mm, 9 * mm, "PlasmidSketcher | Computational analysis report")
+    canvas.drawRightString(A4[0] - 16 * mm, 9 * mm, f"Page {doc.page}")
+    canvas.restoreState()
+
+
 def export_to_pdf(project, output_path=None):
     if output_path is None:
         output_path = Path(__file__).resolve().parent / "plasmid_report.pdf"
@@ -94,16 +103,10 @@ def export_to_pdf(project, output_path=None):
     ))
     windows = project.get("gc_windows", [])
     gc_rows = [["Window start", "Window end", "GC (%)", "Classification"]]
-    for item in windows[:250]:
+    for item in windows:
         gc_rows.append([str(item.get("start")), str(item.get("end")),
                         str(item.get("gc_percent")), str(item.get("classification"))])
     story.append(_table(gc_rows, [35*mm, 35*mm, 35*mm, 55*mm]))
-    if len(windows) > 250:
-        story.append(Paragraph(
-            "For report readability, the PDF lists the first 250 of " +
-            str(len(windows)) + " calculated windows. The full dataset is included in the Excel report.",
-            styles["Italic"]
-        ))
 
     story.append(Paragraph("4. ORF Analysis", styles["SectionTitle"]))
     orfs = project.get("orfs", [])
@@ -331,5 +334,5 @@ def export_to_pdf(project, output_path=None):
     circular_drawing.add(String(cx-25, cy-3, f"{seq_len} bp", fontName="Helvetica-Bold", fontSize=10))
     story.append(circular_drawing)
 
-    document.build(story)
+    document.build(story, onFirstPage=_page_number, onLaterPages=_page_number)
     return str(output_path)
