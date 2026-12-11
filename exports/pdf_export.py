@@ -13,7 +13,23 @@ from pathlib import Path
 
 
 def _table(rows, widths=None):
-    table = Table(rows, colWidths=widths, repeatRows=1, hAlign="LEFT")
+    cell_style = ParagraphStyle(
+        name="ReportTableCell", fontName="Helvetica", fontSize=7.2,
+        leading=9, wordWrap="CJK", spaceAfter=0, spaceBefore=0
+    )
+    header_style = ParagraphStyle(
+        name="ReportTableHeader", parent=cell_style,
+        fontName="Helvetica-Bold", textColor=colors.white
+    )
+    wrapped_rows = []
+    for row_index, row in enumerate(rows):
+        style = header_style if row_index == 0 else cell_style
+        wrapped_rows.append([
+            cell if isinstance(cell, Paragraph)
+            else Paragraph(escape(str(cell if cell is not None else "")), style)
+            for cell in row
+        ])
+    table = Table(wrapped_rows, colWidths=widths, repeatRows=1, hAlign="LEFT")
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#164E63")),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
