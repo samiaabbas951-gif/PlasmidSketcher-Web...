@@ -324,7 +324,7 @@ def export_to_pdf(project, output_path=None):
         start_deg = (int(item.get("start",1))-1)*360/seq_len
         end_deg = int(item.get("end",1))*360/seq_len
         sweep = max(1, end_deg-start_deg)
-        colour = colors.HexColor("#2471A3") if i%2==0 else colors.HexColor("#239B56")
+        colour = colors.HexColor(item.get("color", "#2471A3"))
         circular_drawing.add(Wedge(cx, cy, radius+1, start_deg, sweep,
                                    fillColor=colour, strokeColor=colour))
         mid = math.radians(start_deg+sweep/2)
