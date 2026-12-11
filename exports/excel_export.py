@@ -90,8 +90,25 @@ def export_to_excel(project, output_path=None):
                      item.get("strand"), item.get("description", "")]
                     for item in project.get("features", [])]
     _make_sheet(workbook, "Feature Annotation",
-                ["Feature", "Type", "Start (bp)", "End (bp)", "Length (bp)", "Strand", "Description"],
-                feature_rows)
+                ["Feature", "Type", "Start (bp)", "End (bp)", "Length (bp)", "Strand", "Evidence", "Description"],
+                [[item.get("name"), item.get("feature_type"), item.get("start"), item.get("end"),
+                  int(item.get("end", 0)) - int(item.get("start", 0)) + 1,
+                  item.get("strand"), item.get("evidence", ""), item.get("description", "")]
+                 for item in project.get("features", [])])
+
+    methods = [
+        ["Module", "Functionality", "Interpretation / limitation"],
+        ["DNA input and validation", "Reads pasted DNA or FASTA, normalizes case/spacing, validates A/T/G/C and limits input to 20,000 bp.", "Only unambiguous A/T/G/C accepted."],
+        ["Sequence Analysis", "Calculates sequence length, GC%, AT%, estimated molecular weight and composition chart.", "Molecular weight is approximate."],
+        ["Restriction Analysis", "Scans 20 bundled enzyme recognition motifs and reports site positions, stored cut offsets and predicted boundaries.", "Cleavage offsets are computational settings and should be verified before lab use."],
+        ["GC Window Analysis", "Calculates GC percentage in moving windows and classifies windows as GC-rich, AT-rich or balanced.", "GC-richness alone does not prove promoter or gene identity."],
+        ["ORF Analysis", "Scans six reading frames for ATG start codons followed by in-frame TAA, TAG or TGA stops.", "ORFs are candidate coding regions, not confirmed proteins."],
+        ["Virtual Digest", "Combines predicted cleavage boundaries and calculates circular DNA fragment sizes.", "In-silico result depends on enzyme cleavage-offset settings."],
+        ["Automatic Feature Annotation", "Adds ORF candidates, exact restriction sites and GC-rich windows with coordinates, strand/evidence and distinct colours.", "Named protein identification requires a reference sequence database search."],
+        ["Plasmid Visualization", "Displays full-sequence linear and circular feature maps with actual bp coordinates.", "Short features appear proportionally small on the full-length circular map."],
+        ["PDF and Excel export", "Compiles current sequence statistics, module tables, charts/maps and method descriptions.", "Report records computational outputs, not experimental validation."]
+    ]
+    _make_sheet(workbook, "Tool Descriptions", methods[0], methods[1:])
 
     sequence_length = len(project.get("sequence", "")) or 1
     map_rows = [[item.get("name"), item.get("start"), item.get("end"),
