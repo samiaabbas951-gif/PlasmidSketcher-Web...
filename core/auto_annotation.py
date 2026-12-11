@@ -78,24 +78,42 @@ def detect_features(sequence, window_size=50, step=10):
                 "evidence": "Exact restriction-site match"
             })
 
-    # GC-rich windows are compositional signals only; do not label them promoters.
+    # Merge overlapping GC-rich windows into continuous candidate regions.
+    # This avoids creating hundreds of nearly identical annotations.
     effective_window = min(max(1, int(window_size)), length)
     effective_step = max(1, int(step))
-    for window in sliding_window_gc(sequence, effective_window, effective_step):
-        if window["gc_percent"] > 60:
-            detected.append({
-                "name": f"GC-rich region {window['start']}-{window['end']}",
-                "start": window["start"],
-                "end": window["end"],
-                "feature_type": "GC-rich region",
-                "color": FEATURE_COLORS["GC-rich region"],
-                "strand": "unknown",
-                "description": (
-                    f"GC content {window['gc_percent']}% in a {effective_window} bp window. "
-                    "GC-rich composition alone does not confirm a promoter or gene."
-                ),
-                "evidence": "Sliding-window GC analysis"
+    gc_windows = [
+        window for window in sliding_window_gc(sequence, effective_window, effective_step)
+        if window["gc_percent"] > 60
+    ]
+    merged_gc_regions = []
+    for window in gc_windows:
+        if merged_gc_regions and window["start"] <= merged_gc_regions[-1]["end"] + 1:
+            region = merged_gc_regions[-1]
+            region["end"] = max(region["end"], window["end"])
+            region["window_count"] += 1
+            region["gc_values"].append(window["gc_percent"])
+        else:
+            merged_gc_regions.append({
+                "start": window["start"], "end": window["end"],
+                "window_count": 1, "gc_values": [window["gc_percent"]]
             })
+    for index, region in enumerate(merged_gc_regions, 1):
+        average_gc = round(sum(region["gc_values"]) / len(region["gc_values"]), 2)
+        detected.append({
+            "name": f"GC-rich region {index}",
+            "start": region["start"],
+            "end": region["end"],
+            "feature_type": "GC-rich region",
+            "color": FEATURE_COLORS["GC-rich region"],
+            "strand": "unknown",
+            "description": (
+                f"Overlapping GC-rich windows merged into one region. "
+                f"Mean window GC: {average_gc}%; windows merged: {region['window_count']}. "
+                "GC-rich composition alone does not confirm a promoter or gene."
+            ),
+            "evidence": "Merged sliding-window GC analysis"
+        })
 
     # Stable ordering makes repeated runs predictable. Preserve overlapping
     # annotations because different biological signals can occupy the same bases.
