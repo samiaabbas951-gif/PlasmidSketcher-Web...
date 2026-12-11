@@ -135,15 +135,16 @@ def export_to_pdf(project, output_path=None):
     story.append(_table(fragment_rows, [25*mm, 45*mm, 45*mm, 45*mm]))
 
     story.append(Paragraph("6. Feature Annotation", styles["SectionTitle"]))
-    feature_rows = [["Feature", "Type", "Start (bp)", "End (bp)", "Length (bp)", "Strand", "Description"]]
+    feature_rows = [["Feature", "Type", "Start (bp)", "End (bp)", "Length (bp)", "Strand", "Evidence", "Description"]]
     for item in project.get("features", []):
         feature_rows.append([
             str(item.get("name", "")), str(item.get("feature_type", "")),
             str(item.get("start", "")), str(item.get("end", "")),
             str(int(item.get("end", 0)) - int(item.get("start", 0)) + 1),
-            str(item.get("strand", "")), escape(str(item.get("description", "")))
+            str(item.get("strand", "")), str(item.get("evidence", "")),
+            escape(str(item.get("description", "")))
         ])
-    story.append(_table(feature_rows, [24*mm, 30*mm, 18*mm, 18*mm, 18*mm, 18*mm, 34*mm]))
+    story.append(_table(feature_rows, [21*mm, 25*mm, 15*mm, 15*mm, 17*mm, 14*mm, 27*mm, 42*mm]))
     if not project.get("features"):
         story.append(Paragraph("No features have been annotated.", styles["Normal"]))
 
@@ -167,8 +168,52 @@ def export_to_pdf(project, output_path=None):
     story.append(Spacer(1, 10))
     story.append(Paragraph(
         "Note: Restriction cleavage positions and virtual digest fragments are computational predictions. "
-        "GC window settings are recorded above. This report summarizes the current sequence and its analysis outputs.",
+        "GC-rich windows indicate sequence composition only and do not prove promoter activity. ORFs are "
+        "candidate coding regions, not confirmed protein identities. A named protein such as GFP or AmpR "
+        "requires similarity matching against a trusted reference database, which is not currently part of "
+        "the built-in offline annotation scan. Molecular weight is an estimate based on the software's "
+        "base-weight formula.",
         styles["Italic"]
+    ))
+
+    story.append(Paragraph("8. Software tools, methods and functionality", styles["SectionTitle"]))
+    tool_rows = [
+        ["Module / tool", "Functionality and method", "Interpretation / limitation"],
+        ["FASTA / DNA input and validation",
+         "Reads pasted DNA or FASTA text, removes whitespace, converts bases to uppercase, checks A/T/G/C and enforces the 20,000 bp input limit.",
+         "Only unambiguous A, T, G and C are accepted."],
+        ["Sequence Analysis",
+         "Counts bases, calculates sequence length, GC percentage, AT percentage and an estimated molecular weight; displays the sequence and composition chart.",
+         "Molecular weight is an approximation, not a laboratory measurement."],
+        ["Restriction Analysis",
+         "Searches the bundled catalogue of 20 restriction enzymes for exact recognition-site matches; reports site starts, stored cleavage offsets, predicted cut boundaries and cutter class.",
+         "Recognition matches are computational. Cleavage offsets depend on the stored enzyme table and should be checked against enzyme references before experimental use."],
+        ["GC Window Analysis",
+         "Slides a user-selected window across the sequence by the selected step, calculates GC percentage for each window, classifies windows as GC-rich, AT-rich or balanced, and plots the profile.",
+         "GC-rich sequence composition alone does not identify a promoter, gene or protein."],
+        ["ORF Analysis",
+         "Scans all six reading frames for ATG start codons followed by in-frame TAA, TAG or TGA stop codons; reports strand, frame, coordinates and length.",
+         "An ORF is a candidate coding region; it does not establish gene function or protein identity."],
+        ["Virtual Digest",
+         "Combines selected predicted cleavage boundaries, removes duplicate cut coordinates, and calculates fragment sizes for circular DNA.",
+         "Fragment sizes are in-silico predictions and depend on the cleavage-offset table."],
+        ["Automatic Feature Annotation",
+         "Automatically adds six-frame ORF candidates, exact restriction recognition sites and GC-rich sliding windows with coordinates, evidence text and distinct colours.",
+         "Named protein identification (for example GFP or AmpR) needs reference-database similarity search; current automatic scan does not confirm named proteins."],
+        ["Plasmid Visualization",
+         "Plots annotated intervals on a full-sequence linear map and proportional circular map; hover details show feature names, types and coordinates.",
+         "Short features occupy a proportionally small arc on the full-length circular map; the coordinate table and expanded view aid inspection."],
+        ["PDF and Excel export",
+         "Collects current sequence statistics and module outputs into an ordered PDF report and separate Excel worksheets.",
+         "The report describes computational outputs and their assumptions; it is not experimental validation."]
+    ]
+    story.append(_table(tool_rows, [36*mm, 67*mm, 62*mm]))
+    story.append(Spacer(1, 8))
+    story.append(Paragraph(
+        "Automatic annotation evidence categories: six-frame ORF prediction; exact restriction-site match; "
+        "and sliding-window GC composition. Feature colours distinguish individual detected records in the "
+        "application. Overlapping detections are retained because different sequence signals can overlap.",
+        styles["Normal"]
     ))
 
 
@@ -262,7 +307,7 @@ def export_to_pdf(project, output_path=None):
         x1 = track_x + (int(item.get("start",1))-1)/seq_len*track_w
         x2 = track_x + int(item.get("end",1))/seq_len*track_w
         y = track_y - 20 - i*32
-        colour = colors.HexColor("#2471A3") if i%2==0 else colors.HexColor("#239B56")
+        colour = colors.HexColor(item.get("color", "#2471A3"))
         map_drawing.add(Line(x1, track_y, x2, track_y, strokeColor=colour, strokeWidth=8))
         map_drawing.add(Line((x1+x2)/2, track_y, (x1+x2)/2, y+9, strokeColor=colour, strokeWidth=0.8))
         map_drawing.add(String(42, y, f"{item.get('name','')}  {item.get('start','')}-{item.get('end','')} bp", fontSize=7))
